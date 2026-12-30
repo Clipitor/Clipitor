@@ -17,7 +17,8 @@ jobs:
       - name: Checkout Candlestick 1.0
         uses: actions/checkout@v4
         with:
-          ref: '1.0.2'
+          repository: Candlestickers/Candlestick
+          ref: '1.0'
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
