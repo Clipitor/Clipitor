@@ -36,7 +36,9 @@ class WelcomeModal extends Component {
         super();
         this.forumPost = "https://url.candlestickers.app/updates";
         this.updates = [
-            "Updated MP4 Exporter",
+            "AutoSplit Frame Picker",
+            "Layer parenting",
+            "Clip masking",
             // "PDF Import and Export",
             // "Pasting Images from Clipboard",
             // "Various Bug/Crash Fixes"
@@ -110,9 +112,9 @@ class WelcomeModal extends Component {
                         <img id="welcome-image" alt="Night sky with mountains, clouds, a moon and stars" src={coolField} />
                     </div>
                     <div id="welcome-message-container" className="modal-main-container">
-                        <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Candlestick!</div>
-                        <div id="welcome-modal-version" className="welcome-modal-item"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}>Version {this.props.editorVersion}</a></div>
-                        <div id="welcome-modal-subtitle" className="welcome-modal-item">Candlestick {this.props.editorVersion} includes:</div>
+                        <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Clipitor!</div>
+                        <div id="welcome-modal-version" className="welcome-modal-item"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}</div>
+                        <div id="welcome-modal-subtitle" className="welcome-modal-item">Clipitor features:</div>
                         <div id="welcome-modal-message" className="welcome-modal-item">
                             {this.renderUpdates()}
                             {/* {this.renderPatreonSupporters("desktop-modal")} */}
