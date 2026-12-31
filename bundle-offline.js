@@ -1,3 +1,4 @@
+
 const fs = require("fs");
 const path = require("path");
 
@@ -20,29 +21,13 @@ const mimeTypes = {
 
 const assetMap = {};
 function walkDir(dir) {
+  if (!fs.existsSync(dir)) return;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       walkDir(full);
     } else {
       const rel = path.relative(buildDir, full).replace(/\\/g, "/");
-      const size = fs.statSync(full).size;
-      if (
-        size > 250 * 1024 ||
-        rel === "index.html" ||
-        rel === "Cliptor-Offline.html" ||
-        rel === "download.html" ||
-        rel === "clipitor.js" ||
-        rel.endsWith(".js") ||
-        rel.endsWith(".css") ||
-        rel.endsWith(".map") ||
-        rel.endsWith(".wick") ||
-        rel.endsWith(".mp3") ||
-        rel.endsWith(".wav") ||
-        rel.endsWith(".zip")
-      ) {
-        continue;
-      }
       const ext = path.extname(rel).toLowerCase();
       const mime = mimeTypes[ext] || "application/octet-stream";
       const b64 = fs.readFileSync(full).toString("base64");
@@ -50,7 +35,10 @@ function walkDir(dir) {
     }
   }
 }
-walkDir(buildDir);
+walkDir(path.join(buildDir, "static", "media"));
+if (fs.existsSync(path.join(buildDir, "favicon.ico"))) {
+  assetMap["favicon.ico"] = "data:image/x-icon;base64," + fs.readFileSync(path.join(buildDir, "favicon.ico")).toString("base64");
+}
 
 const offlineRuntime = `<script>
 window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
@@ -63,7 +51,7 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
   } catch (e) {}
   function lookupAsset(url) {
     if (!url || typeof url !== "string") return null;
-    var clean = url.split("?")[0].split("#")[0].replace(/^file:\\/\\/\\/.*\\/build\\//, "").replace(/^\\.\\//, "").replace(/^\\//, "");
+    var clean = url.split("?")[0].split("#")[0].replace(/^file:\\/\\/\\/.*\\//, "").replace(/^\\.\\//, "").replace(/^\\//, "");
     if (window.__OFFLINE_ASSETS__[clean]) return window.__OFFLINE_ASSETS__[clean];
     var keys = Object.keys(window.__OFFLINE_ASSETS__);
     for (var i = 0; i < keys.length; i++) {
@@ -82,6 +70,7 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
 <\/script>`;
 
 html = html.replace("<head>", () => "<head>" + offlineRuntime);
+html = html.replace(/<link[^>]+rel=["']manifest["'][^>]*>/gi, "");
 
 html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href) => {
   const cleanHref = href.split("?")[0].replace(/^\.?\//, "");
@@ -98,15 +87,19 @@ html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href
   return match;
 });
 
+const bodyScripts = [];
 html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, (match, src) => {
   const cleanSrc = src.split("?")[0].replace(/^\.?\//, "");
   const filePath = path.join(buildDir, cleanSrc);
   if (fs.existsSync(filePath)) {
     const js = fs.readFileSync(filePath, "utf8").replace(/<\/script>/gi, "<\\/script>");
-    return "<script>" + js + "</script>";
+    bodyScripts.push("<script>" + js + "</script>");
+    return "";
   }
   return match;
 });
+
+html = html.replace("</body>", () => bodyScripts.join("\n") + "\n</body>");
 
 const clipitorPath = path.join(buildDir, "clipitor.js");
 if (fs.existsSync(clipitorPath)) {
@@ -119,7 +112,7 @@ if (fs.existsSync(clipitorPath)) {
 }
 
 if (assetMap["favicon.ico"]) {
-  html = html.replace(/href=["'][^"']*favicon\.ico["']/gi, () => `href="${assetMap["favicon.ico"]}"`);
+  html = html.replace(/href=["'][^"']*favicon\.(ico|png)["']/gi, () => `href="${assetMap["favicon.ico"]}"`);
 }
 
 fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
