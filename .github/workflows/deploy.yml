@@ -1,3 +1,4 @@
+
 name: Deploy Custom Candlestick (Clipitor)
 
 on:
@@ -86,9 +87,10 @@ jobs:
         run: |
           npm run build-engine
           npm run build
-                - name: Bundle Standalone Offline HTML for iPad
+
+      - name: Bundle Standalone Offline HTML for iPad
         run: |
-            node -e '
+          node -e '
             const fs = require("fs");
             const path = require("path");
             const buildDir = "build";
@@ -97,13 +99,11 @@ jobs:
               ? fs.readFileSync(path.join(buildDir, "clipitor.js"), "utf8")
               : "";
 
-            // Inline all CSS stylesheets
             html = html.replace(/<link[^>]+href="([^"]+\.css)"[^>]*>/g, (m, href) => {
               const file = path.join(buildDir, href.replace(/^\.?\//, ""));
               return fs.existsSync(file) ? `<style>${fs.readFileSync(file, "utf8")}</style>` : m;
             });
 
-            // Inline all JS bundles (escaping </script> safely)
             html = html.replace(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/g, (m, src) => {
               const file = path.join(buildDir, src.replace(/^\.?\//, ""));
               if (!fs.existsSync(file)) return m;
@@ -111,7 +111,6 @@ jobs:
               return `<script>${js}<\/script>`;
             });
 
-            // Replace fetch("./clipitor.js") loader with inline Clipitor code for offline file:// support
             const safeClipitor = JSON.stringify(clipitorCode);
             html = html.replace(
               /const code = await \(await fetch\([^)]+\)\)\.text\(\);/,
@@ -120,7 +119,6 @@ jobs:
 
             fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
           '
-
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
