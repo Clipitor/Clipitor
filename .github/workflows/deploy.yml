@@ -17,7 +17,7 @@ jobs:
       - name: Checkout Clipitor Branch
         uses: actions/checkout@v4
 
-       - name: Checkout Candlestick 1.3.0 Engine
+      - name: Checkout Candlestick 1.3.0 Engine
         uses: actions/checkout@v4
         with:
           repository: Candlestickers/Candlestick
@@ -32,7 +32,6 @@ jobs:
             const file = "engine/src/view/View.Project.js";
             let code = fs.readFileSync(file, "utf8");
             const camBorderCode = `
-              // Native Blue Camera Border (shows stage bounds even inside nested Clips)
               if (window._clpCamBorderOn === undefined) {
                 window._clpCamBorderOn = localStorage.getItem("clp_cam_border") === "true";
               }
