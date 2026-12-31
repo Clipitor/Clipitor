@@ -737,10 +737,10 @@ class Inspector extends Component {
    */
   renderLayer = () => {
     return  (
-      <Clipit0rPanel project={this.props.project} />
       <div className="inspector-content">
         {this.renderName()}
         {this.renderOpacity()}
+        <Clipit0rPanel project={this.props.project} />
       </div>
     )
   }
