@@ -1,30 +1,47 @@
 const fs = require("fs");
 const path = require("path");
+
 const buildDir = "build";
+const indexPath = path.join(buildDir, "index.html");
 
-let html = fs.readFileSync(path.join(buildDir, "index.html"), "utf8");
-const clipitorCode = fs.existsSync(path.join(buildDir, "clipitor.js"))
-  ? fs.readFileSync(path.join(buildDir, "clipitor.js"), "utf8")
-  : "";
+if (!fs.existsSync(indexPath)) {
+  console.error("Missing build/index.html");
+  process.exit(1);
+}
 
-html = html.replace(/<link[^>]+href="([^"]+\.css)"[^>]*>/g, (m, href) => {
-  const file = path.join(buildDir, href.replace(/^\.?\//, ""));
-  return fs.existsSync(file) ? "<style>" + fs.readFileSync(file, "utf8") + "</style>" : m;
+let html = fs.readFileSync(indexPath, "utf8");
+
+// Inline CSS files safely
+html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href) => {
+  const cleanHref = href.split("?")[0].replace(/^\.?\//, "");
+  const filePath = path.join(buildDir, cleanHref);
+  if (fs.existsSync(filePath)) {
+    return "<style>" + fs.readFileSync(filePath, "utf8") + "</style>";
+  }
+  return match;
 });
 
-html = html.replace(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/g, (m, src) => {
-  const file = path.join(buildDir, src.replace(/^\.?\//, ""));
-  if (!fs.existsSync(file)) return m;
-  const js = fs.readFileSync(file, "utf8").replace(/<\/script>/gi, "<\\/script>");
-  return "<script>" + js + "</script>";
-  
+// Inline JS bundles safely (escaping </script> tags)
+html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, (match, src) => {
+  const cleanSrc = src.split("?")[0].replace(/^\.?\//, "");
+  const filePath = path.join(buildDir, cleanSrc);
+  if (fs.existsSync(filePath)) {
+    const js = fs.readFileSync(filePath, "utf8").replace(/<\/script>/gi, "<\\/script>");
+    return "<script>" + js + "</script>";
+  }
+  return match;
 });
 
-const safeClipitor = JSON.stringify(clipitorCode);
-html = html.replace(
-  /const code = await \(await fetch\([^)]+\)\)\.text\(\);/,
-  "const code = " + safeClipitor + ";"
-);
+// Inline clipitor.js for offline file:// usage on iPad
+const clipitorPath = path.join(buildDir, "clipitor.js");
+if (fs.existsSync(clipitorPath)) {
+  const clipitorCode = fs.readFileSync(clipitorPath, "utf8");
+  const safeClipitor = JSON.stringify(clipitorCode);
+  html = html.replace(
+    /const code\s*=\s*await\s*\(await fetch\([^)]+\)\)\.text\(\);/,
+    "const code = " + safeClipitor + ";"
+  );
+}
 
 fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
-console.log("Created Cliptor-Offline.html successfully!");
+console.log("Successfully bundled Cliptor-Offline.html!");
