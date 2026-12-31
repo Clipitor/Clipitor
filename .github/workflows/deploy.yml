@@ -2,7 +2,7 @@ name: Deploy Custom Candlestick (Clipitor)
 
 on:
   push:
-    branches: [ Clipitor ]
+    branches: [ Main ]
   workflow_dispatch:
 
 permissions:
