@@ -17,11 +17,10 @@ jobs:
       - name: Checkout Clipitor Branch
         uses: actions/checkout@v4
 
-      - name: Checkout Candlestick 1.3.0 Engine
+       - name: Checkout Candlestick 1.3.0 Engine
         uses: actions/checkout@v4
         with:
           repository: Candlestickers/Candlestick
-          ref: '1.3.0'
           path: candlestick-130
 
       - name: Sync 1.3.0 Engine & Inject Camera Border
