@@ -84,8 +84,7 @@ class WelcomeModal extends Component {
                     <img className="welcome-modal-mobile-image" alt="Night sky with mountains, clouds, a moon and stars" src={nightImageShort} />
                 </div>
                 <div className="welcome-modal-mobile-content">
-                    <div className="welcome-modal-title small-modal">Candlestick</div>
-                    <div className="welcome-modal-version small-modal"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}>Version {this.props.editorVersion}:</div>
+                    <div className="welcome-modal-title small-modal">Clipitor</div>
                     {this.renderUpdates("small-modal")}
                     {/* {this.renderPatreonSupporters()} */}
                 </div>
@@ -113,7 +112,6 @@ class WelcomeModal extends Component {
                     </div>
                     <div id="welcome-message-container" className="modal-main-container">
                         <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Clipitor!</div>
-                        <div id="welcome-modal-version" className="welcome-modal-item"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}</a></div>
                         <div id="welcome-modal-subtitle" className="welcome-modal-item">Clipitor features:</div>
                         <div id="welcome-modal-message" className="welcome-modal-item">
                             {this.renderUpdates()}
