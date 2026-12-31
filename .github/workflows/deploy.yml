@@ -1,4 +1,4 @@
-name: Deploy Candlestick 1.0.2 + Clipit0r Native JS
+name: Deploy Candlestick 1.0.2 + Clipit0r
 
 on:
   push:
@@ -26,22 +26,14 @@ jobs:
           ref: '1.0'
           path: candlestick
 
-      - name: Extract Clipit0r JS and Inject into Candlestick
+      - name: Extract Clipit0r Script and Inject
         run: |
           node -e '
             const fs = require("fs");
             const data = JSON.parse(fs.readFileSync("own-repo/Clipit0r.wickobj", "utf8"));
-            let scripts = [];
-            function findScripts(obj) {
-              if (!obj || typeof obj !== "object") return;
-              if (Array.isArray(obj.scripts)) {
-                obj.scripts.forEach(s => { if (s.src) scripts.push(s.src); });
-              }
-              Object.values(obj).forEach(findScripts);
-            }
-            findScripts(data);
-            fs.writeFileSync("candlestick/public/clipit0r.js", scripts.join("\n;\n"));
-            console.log("Extracted " + scripts.length + " script(s) from Clipit0r.wickobj");
+            const src = data.object.scripts[0].src;
+            fs.writeFileSync("candlestick/public/clipit0r.js", src);
+            console.log("Extracted Clipit0r chars:", src.length);
           '
           cat << 'EOF' >> candlestick/public/index.html
           <script>
@@ -60,20 +52,22 @@ jobs:
               }
             }).observe(document.body, { childList: true, subtree: true });
 
-            // Run extracted Clipit0r JS once wickEditor is ready
+            // Fetch clipit0r.js and call it with a mock clipSelf containing wickEditor.project
             window.addEventListener('load', () => {
-              const boot = setInterval(() => {
-                if (window.wickEditor && window.wickEditor.project && window.wickEditor.project.activeFrame) {
+              const boot = setInterval(async () => {
+                const ed = window.wickEditor;
+                if (ed && ed.project && ed.project.activeFrame) {
                   clearInterval(boot);
-                  const s = document.createElement('script');
-                  s.src = './clipit0r.js';
-                  document.body.appendChild(s);
+                  window.project = ed.project;
+                  const code = await (await fetch('./clipit0r.js?v=' + Date.now())).text();
+                  const mockClip = { project: ed.project, x: 0, y: 0, opacity: 1 };
+                  (new Function(code)).call(mockClip);
+                  console.log('[Clipit0r] Booted natively with mockClip!');
                 }
               }, 300);
             });
           </script>
           EOF
-
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
