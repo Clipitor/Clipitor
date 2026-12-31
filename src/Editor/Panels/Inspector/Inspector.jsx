@@ -24,7 +24,7 @@ import './_inspectorselector.scss';
 import 'bootstrap/dist/css/bootstrap.min.css';
 
 import InspectorTitle from './InspectorTitle/InspectorTitle';
-import Clipit0rPanel from './Clipit0rPanel';
+
 import InspectorNumericSlider from './InspectorRow/InspectorRowTypes/InspectorNumericSlider';
 import InspectorTextInput from './InspectorRow/InspectorRowTypes/InspectorTextInput';
 import InspectorNumericInput from './InspectorRow/InspectorRowTypes/InspectorNumericInput';
@@ -724,7 +724,7 @@ class Inspector extends Component {
   renderFrame = () => {
     return (
         <div className="inspector-content">
-        <Clipit0rPanel project={this.props.project} />
+       
           {this.renderIdentifier()}
           {this.renderFrameLength()}
           {this.renderSoundContent()}
@@ -740,7 +740,7 @@ class Inspector extends Component {
       <div className="inspector-content">
         {this.renderName()}
         {this.renderOpacity()}
-        <Clipit0rPanel project={this.props.project} />
+       
       </div>
     )
   }
@@ -813,7 +813,7 @@ class Inspector extends Component {
    * Renders the inspector view for all properties of a clip selection.
    */
   renderClip = () => {
-    <Clipit0rPanel project={this.props.project} />
+   
     return ( this.renderGroupContent() );
   }
 
