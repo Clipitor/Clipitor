@@ -61,17 +61,20 @@
 </head>
 <script>
   window.addEventListener('load', () => {
-    const boot = setInterval(() => {
-      if (window.wickEditor && window.wickEditor.project && window.wickEditor.project.activeFrame) {
+    const boot = setInterval(async () => {
+      const ed = window.wickEditor;
+      if (ed && ed.project && ed.project.activeFrame) {
         clearInterval(boot);
-        window.project = window.wickEditor.project;
-        const s = document.createElement('script');
-        s.src = './clipitor.js?v=' + Date.now();
-        document.body.appendChild(s);
+        window.project = ed.project;
+        const code = await (await fetch('./clipitor.js?v=' + Date.now())).text();
+        const mockClip = { project: ed.project, x: 0, y: 0, opacity: 1 };
+        (new Function(code)).call(mockClip);
+        console.log('[Clipitor] Loaded successfully!');
       }
     }, 300);
   });
 </script>
+
 
 <body>
     <noscript>
