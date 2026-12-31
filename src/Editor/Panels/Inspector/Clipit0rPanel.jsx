@@ -272,12 +272,12 @@ class Clipit0rPanel extends Component {
         style={{ width: '100%', height: '28px', marginTop: '6px', backgroundColor: 'rgb(30,144,255)', color: '#fff', border: 'none', borderRadius: '2px', fontSize: '15.5px', cursor: 'pointer' }}
       >
       Split Frame
-      <div
-      onClick={() => this.handleToggleHideBorder(clip)}
-      style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '7px', padding: '3px 0', cursor: 'pointer' }}
+              <div
+          onClick={() => this.handleToggleHideBorder(clip)}
+          style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '7px', padding: '3px 0', cursor: 'pointer' }}
         >
-      <span style={{ fontSize: '13.5px', fontWeight: 600, color: 'rgb(225,225,225)' }}>Hide Clip Border
-              <input
+          <span style={{ fontSize: '13.5px', fontWeight: 600, color: 'rgb(225,225,225)' }}>Hide Clip Border</span>
+          <input
             type="checkbox"
             checked={Boolean(clip._hideBorder)}
             readOnly
