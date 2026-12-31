@@ -17,7 +17,6 @@
  * along with Wick Editor.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 import React, { Component } from 'react';
 import './_inspector.scss';
 import './_inspectorselector.scss';
@@ -561,6 +560,36 @@ class Inspector extends Component {
   }
 
   /**
+   * Renders an inspector row allowing viewing and editing of the selection's shear.
+   */
+  renderShear = () => {
+    return (
+      <InspectorNumericInput
+        tooltip="Shear"
+        val={this.getSelectionAttribute('shear')}
+        onChange={(val) => this.setSelectionAttribute('shear', val)}
+        id="inspector-shear" />
+    )
+  }
+
+  /**
+   * Renders an inspector row allowing viewing and editing of the selection's pivot x y position.
+   */
+  renderPivot = () => {
+  const pivot = (this.props.selection && this.props.selection.pivot) || { x: 0, y: 0 };
+    return (
+      <InspectorDualNumericInput
+        tooltip1="Pivot X"
+        tooltip2="Pivot Y"
+        val1={x}
+        val2={y}
+        onChange1={(val) => this.setSelectionAttribute('relativePivot', {x: val, y})}
+        onChange2={(val) => this.setSelectionAttribute('relativePivot', {x, y: val})}
+        id="inspector-pivot" />
+    )
+  }
+
+  /**
    * Renders an inspector row allowing viewing and editing of the selection's opacity.
    */
   renderOpacity = () => {
@@ -587,6 +616,8 @@ class Inspector extends Component {
         {this.renderSize()}
         {this.renderScale()}
         {this.renderRotation()}
+        {this.renderShear()}
+        {this.renderPivot()}
         {this.renderOpacity()}
       </div>
     )
@@ -724,7 +755,6 @@ class Inspector extends Component {
   renderFrame = () => {
     return (
         <div className="inspector-content">
-       
           {this.renderIdentifier()}
           {this.renderFrameLength()}
           {this.renderSoundContent()}
@@ -740,7 +770,6 @@ class Inspector extends Component {
       <div className="inspector-content">
         {this.renderName()}
         {this.renderOpacity()}
-       
       </div>
     )
   }
@@ -813,7 +842,6 @@ class Inspector extends Component {
    * Renders the inspector view for all properties of a clip selection.
    */
   renderClip = () => {
-   
     return ( this.renderGroupContent() );
   }
 
