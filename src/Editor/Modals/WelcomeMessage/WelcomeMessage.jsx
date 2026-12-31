@@ -85,7 +85,7 @@ class WelcomeModal extends Component {
                 </div>
                 <div className="welcome-modal-mobile-content">
                     <div className="welcome-modal-title small-modal">Candlestick</div>
-                    <div className="welcome-modal-version small-modal"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}>Version {this.props.editorVersion}</a></div>
+                    <div className="welcome-modal-version small-modal"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}>Version {this.props.editorVersion}:</div>
                     {this.renderUpdates("small-modal")}
                     {/* {this.renderPatreonSupporters()} */}
                 </div>
