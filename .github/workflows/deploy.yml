@@ -1,8 +1,8 @@
-name: Deploy Custom Candlestick 1.0.2
+name: Deploy Custom Candlestick (Clipitor)
 
 on:
   push:
-    branches: [ development ]
+    branches: [ Clipitor ]
   workflow_dispatch:
 
 permissions:
@@ -14,13 +14,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Own 1.0.2 Repo
+      - name: Checkout Clipitor Branch
         uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '16'
+          node-version: '20'
 
       - name: Install dependencies
         run: npm install --legacy-peer-deps
