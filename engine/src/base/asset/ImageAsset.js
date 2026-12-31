@@ -25,8 +25,7 @@ Wick.ImageAsset = class extends Wick.FileAsset {
     static getValidMIMETypes () {
         let jpgTypes = ['image/jpeg']
         let pngTypes = ['image/png']
-        let webpTypes = ['image/webp']
-        return jpgTypes.concat(pngTypes).concat(webpTypes);
+        return jpgTypes.concat(pngTypes);
     }
 
     /**
@@ -34,7 +33,7 @@ Wick.ImageAsset = class extends Wick.FileAsset {
      * @returns {string[]} Array of strings representing extensions.
      */
     static getValidExtensions () {
-        return ['.jpeg', '.jpg', '.png', '.webp'];
+        return ['.jpeg', '.jpg', '.png'];
     }
 
     /**

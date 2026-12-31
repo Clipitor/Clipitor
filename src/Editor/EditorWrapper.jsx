@@ -54,10 +54,9 @@ export default function EditorWrapper(props) {
                 newestOnTop={false}
                 closeOnClick
                 rtl={false}
-                pauseOnFocusLoss
+                pauseOnVisibilityChange
                 draggable
-                pauseOnHover
-                icon={false} />
+                pauseOnHover />
             <GlobalHotKeys
                 allowChanges={true}
                 keyMap={props.editor.getKeyMap()}

@@ -11,8 +11,7 @@ class AudioExport {
             onProgress: onProgress,
         };
 
-        return new Promise ((resolve, reject) => {
-            audioArgs.onError = reject;
+        return new Promise (resolve => {
             project.generateAudioTrack(audioArgs, audioBuffer => {
                 if(!audioBuffer) {
                     resolve();

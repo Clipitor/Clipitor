@@ -104,8 +104,7 @@ async fn render_video_ffmpeg(
     ]);
 
     if has_audio {
-        // Pad short audio with silence so the video determines the export length.
-        cmd.args(["-c:a", "aac", "-af", "apad", "-shortest"]);
+        cmd.args(["-c:a", "aac", "-shortest"]);
     }
 
     cmd.arg(&output_path);

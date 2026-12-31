@@ -80,8 +80,6 @@
 
         var rasterResolution = paper.view.resolution * RASTER_BASE_RESOLUTION / window.devicePixelRatio;
         var layerPathsRaster = layerGroup.rasterize(rasterResolution, {insert:false});
-        // Fixes issues with browser zoom
-        var zoomFactor = RASTER_BASE_RESOLUTION * layerPathsRaster.bounds.width / layerPathsRaster.width;
 
         var rasterCanvas = layerPathsRaster.canvas;
         var rasterCtx = rasterCanvas.getContext('2d');
@@ -100,8 +98,8 @@
         layerPathsImageData = rasterCtx.getImageData(0, 0, layerPathsRaster.width, layerPathsRaster.height);
 
         var rasterPosition = layerPathsRaster.bounds.topLeft;
-        var x = (floodFillX - rasterPosition.x) * RASTER_BASE_RESOLUTION / zoomFactor;
-        var y = (floodFillY - rasterPosition.y) * RASTER_BASE_RESOLUTION / zoomFactor;
+        var x = (floodFillX - rasterPosition.x) * RASTER_BASE_RESOLUTION;
+        var y = (floodFillY - rasterPosition.y) * RASTER_BASE_RESOLUTION;
         x = Math.round(x);
         y = Math.round(y);
 
@@ -170,8 +168,6 @@
             }
 
             expandHole(resultHolePath);
-            // Fixes issues with browser zoom
-            resultHolePath.scale(zoomFactor, layerPathsRaster.bounds.topLeft);
             callback(resultHolePath);
         }
         floodFillProcessedImage.src = floodFillCanvas.toDataURL();

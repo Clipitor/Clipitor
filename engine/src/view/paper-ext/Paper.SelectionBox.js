@@ -137,15 +137,8 @@ paper.SelectionBox = class {
             });
             return intersects;
         } else {
-            // Handle disconnected CompoundPaths
-            function rectContains (rect, pathItem) {
-                var doesContain = rect.contains(pathItem.bounds)
-                if (!doesContain && pathItem instanceof paper.CompoundPath)
-                    return pathItem.children.some(path => rectContains(rect, path));
-                return doesContain;
-            }
             var shapesDoIntersect = itemB.intersects(itemA);
-            var boundsContain = rectContains(itemB.bounds, itemA);
+            var boundsContain = itemB.bounds.contains(itemA.bounds);
             if(shapesDoIntersect || boundsContain) {
                 return true;
             }

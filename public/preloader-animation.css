@@ -14,20 +14,57 @@
     animation-iteration-count: infinite;
 }
 
-.flicker {
+.wiz-hat-front{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -355px;
+    margin-top: -330px;
+    scale: 0.65;
+    animation: float .6s ease-out infinite alternate;
+    z-index: 1;
+}
+
+.wiz-hat-back{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -355px;
+    margin-top: -330px;
+    scale: 0.65;
+    animation: float .6s ease-out infinite alternate;
+    z-index: -1;
+}
+
+.wiz-staff{
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    margin-left: -360px;
+    margin-top: -330px;
+    scale: 0.65;
+    animation: float .8s ease-in-out infinite alternate;
+    z-index: 2;
+}
+
+
+.question-mark {
     position: absolute;
     top: 50%;
     left: 50%;
-    margin-left: -64px;
-    margin-top: -64px;
+    margin-left: -524px;
+    margin-top: -140px;
+    width: 1px;
+    /* height: 220px; */
     animation: float .6s ease-in-out infinite alternate;
 }
 
-.flicker-shadow {
+/* removed the shaodw */
+.flashy-shadow {
     position: absolute;
     top: calc(50% + 70px); 
     left: 50%;
-    margin-left: -60px;
+    margin-left: -65px;
     margin-top: -10.5px;
     width: 120px;
     height: 20px;
@@ -38,9 +75,10 @@
 .text {
     position: absolute;
     top: calc(50% + 150px);
-    left: 50%;
-    margin-left: -100px;
-    width: 200px;
+    left: 49.9%;
+    margin-left: -130px;
+    width: 250px;
+    /* height: 130px; */
     animation: pulse 1.2s ease-in-out infinite alternate;
 }
 

@@ -89,23 +89,11 @@ Wick.GUIElement.Frame = class extends Wick.GUIElement {
             this.cursor = 'grab';
         }
 
-        // Dot scale shared by script indicator and content dot
-        var _dcw = this.gridCellWidth;
-        var _dG = Wick.GUIElement;
-        var _dotScale;
-        if(_dcw <= _dG.GRID_SMALL_CELL_WIDTH)
-            _dotScale = 0.5 + 0.25 * (_dcw / _dG.GRID_SMALL_CELL_WIDTH);
-        else if(_dcw <= _dG.GRID_NORMAL_CELL_WIDTH)
-            _dotScale = 0.75 + 0.25 * ((_dcw - _dG.GRID_SMALL_CELL_WIDTH) / (_dG.GRID_NORMAL_CELL_WIDTH - _dG.GRID_SMALL_CELL_WIDTH));
-        else
-            _dotScale = 1.0 + 0.25 * ((_dcw - _dG.GRID_NORMAL_CELL_WIDTH) / (_dG.GRID_LARGE_CELL_WIDTH - _dG.GRID_NORMAL_CELL_WIDTH));
-        
-
         // Frame scripts dot
         if(this.model.hasContentfulScripts) {
             ctx.fillStyle = Wick.GUIElement.FRAME_SCRIPT_DOT_COLOR;
             ctx.beginPath();
-            ctx.arc(this.gridCellWidth/2, 0, Wick.GUIElement.FRAME_CONTENT_DOT_RADIUS * _dotScale * 1.3, 0, Math.PI);
+            ctx.arc(this.gridCellWidth/2, 0, Wick.GUIElement.FRAME_CONTENT_DOT_RADIUS*1.3, 0, Math.PI);
             ctx.fill();
         }
 
@@ -121,9 +109,7 @@ Wick.GUIElement.Frame = class extends Wick.GUIElement {
             ctx.restore();
         }
 
-        var _hideDot = this.model.identifier // avoid overlapping name label
-                   || (Wick.GUIElement.HIDE_CONTENT_DOTS && !this.model.contentful); // at xsmall, only hide empty-frame dots
-        if(this.model.tweens.length === 0 && !this.model.sound && !_hideDot) {
+        if(this.model.tweens.length === 0 && !this.model.sound) {
             // Frame contentful dot
 
             ctx.fillStyle = Wick.GUIElement.FRAME_CONTENT_DOT_COLOR;
@@ -134,7 +120,12 @@ Wick.GUIElement.Frame = class extends Wick.GUIElement {
             }
             ctx.lineWidth = Wick.GUIElement.FRAME_CONTENT_DOT_STROKE_WIDTH;
 
-            var r = Wick.GUIElement.FRAME_CONTENT_DOT_RADIUS * _dotScale;
+            var r = Wick.GUIElement.FRAME_CONTENT_DOT_RADIUS;
+            if(this.project.frameSizeMode === 'small') {
+                r *= 0.75;
+            } else if(this.project.frameSizeMode === 'large') {
+                r *= 1.25;
+            }
 
             ctx.beginPath();
             ctx.arc(this.gridCellWidth/2, this.gridCellHeight/2, r, 0, 2 * Math.PI);
@@ -148,18 +139,20 @@ Wick.GUIElement.Frame = class extends Wick.GUIElement {
             var framerate = this.model.project.framerate;
             var sound = this.model.sound;
             var waveform = sound.waveform;
-            // Waveform may not have loaded yet
-            if (waveform) {
-                var soundLengthMS = sound.duration * 1000;
-                var frameLengthMS = (1 / framerate) * this.model.length * 1000;
 
-                var frameLengthPx = this.model.length * this.gridCellWidth;
-                var startPx = (this.model.soundStart / soundLengthMS) * 1200;
-                var cropPx = (frameLengthMS / soundLengthMS) * 1200; // base waveform image size: 1200px
+            var soundLengthMS = sound.duration * 1000;
+            var frameLengthMS = (1 / framerate) * this.model.length * 1000;
 
-                var volumeCropAmt = (waveform.height/2)*(1-(1/this.model.soundVolume));
-                ctx.drawImage(waveform, startPx, volumeCropAmt, cropPx, waveform.height-volumeCropAmt*2, 0, 0, frameLengthPx, this.gridCellHeight);
-            }
+            var frameLengthPx = this.model.length * this.gridCellWidth;
+            var cropPx = (frameLengthMS / soundLengthMS) * 1200; // base waveform image size: 1200px
+            
+            // Determining Pxls/milliseconds to shift waveform.
+            var msPerFrame = 1000/framerate;
+            var pxPerMS = msPerFrame/this.gridCellWidth;
+            var shiftSoundStart = -(this.model.soundStart * (1/pxPerMS));
+
+            var volumeCropAmt = (waveform.height/2)*(1-(1/this.model.soundVolume));
+            ctx.drawImage(waveform, 0, volumeCropAmt, cropPx, waveform.height-volumeCropAmt*2, shiftSoundStart, 0, frameLengthPx, this.gridCellHeight);
         } else if (this.model.tweens.length > 0) {
             // Tweens
 
@@ -233,13 +226,9 @@ Wick.GUIElement.Frame = class extends Wick.GUIElement {
     /* helper function for frame edge dragging */
     _mouseOverFrameEdge () {
         var widthPx = this.model.length * this.gridCellWidth;
-        // Scale handle hit-area proportionally to cell width (capped at 0.5× below small)
-        var _hcw = this.gridCellWidth;
-        var _hG = Wick.GUIElement;
-        // At very small cell widths, disable edge resize for unselected frames
-        if (_hcw <= 16 && !this.model.isSelected) return null;
-        var _hScale = Math.min(1, _hcw / _hG.GRID_NORMAL_CELL_WIDTH);
-        var handlePx = Math.round(_hG.FRAME_HANDLE_WIDTH * _hScale);
+        var handlePx = Wick.GUIElement.FRAME_HANDLE_WIDTH;
+
+        if(this.project.frameSizeMode === 'small') handlePx *= 0.5;
 
         if(this.project._isDragging || !this.mouseInBounds()) {
             return null;

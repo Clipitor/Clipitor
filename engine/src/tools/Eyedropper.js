@@ -70,20 +70,19 @@ Wick.Tools.Eyedropper = class extends Wick.Tool {
     }
 
     onMouseDown (e) {
-        this.onMouseMove(e);
-    }
-
-    onMouseDrag (e) {
-        this.onMouseMove(e);
-    }
-
-    onMouseUp (e) {
-        this.onMouseMove(e);
-
         this._destroyColorPreview();
+
         this.fireEvent({eventName: 'eyedropperPickedColor', e: {
             color: this.hoverColor,
         }});
+    }
+
+    onMouseDrag (e) {
+
+    }
+
+    onMouseUp (e) {
+        this._createColorPreview(e.point);
     }
 
     _createColorPreview (point) {
