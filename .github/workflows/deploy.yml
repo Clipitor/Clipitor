@@ -28,12 +28,9 @@ jobs:
 
       - name: Extract Clipit0r JS and Inject into Candlestick
         run: |
-          mkdir -p clipit0r_extracted
-          unzip -o own-repo/Clipit0r.wickobj -d clipit0r_extracted
-          cp -r clipit0r_extracted/* candlestick/public/
           node -e '
             const fs = require("fs");
-            const files = fs.readdirSync("clipit0r_extracted").filter(f => f.endsWith(".json"));
+            const data = JSON.parse(fs.readFileSync("own-repo/Clipit0r.wickobj", "utf8"));
             let scripts = [];
             function findScripts(obj) {
               if (!obj || typeof obj !== "object") return;
@@ -42,10 +39,7 @@ jobs:
               }
               Object.values(obj).forEach(findScripts);
             }
-            files.forEach(f => {
-              const data = JSON.parse(fs.readFileSync("clipit0r_extracted/" + f, "utf8"));
-              findScripts(data);
-            });
+            findScripts(data);
             fs.writeFileSync("candlestick/public/clipit0r.js", scripts.join("\n;\n"));
             console.log("Extracted " + scripts.length + " script(s) from Clipit0r.wickobj");
           '
@@ -79,6 +73,7 @@ jobs:
             });
           </script>
           EOF
+
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
