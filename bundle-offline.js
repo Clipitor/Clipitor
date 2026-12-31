@@ -5,7 +5,6 @@ const buildDir = "build";
 const indexPath = path.join(buildDir, "index.html");
 let html = fs.readFileSync(indexPath, "utf8");
 
-// Collect every file in build/ (static/media, coreAssets, icons, etc.) into a base64 map
 const mimeTypes = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -42,7 +41,6 @@ function walkDir(dir) {
 }
 walkDir(buildDir);
 
-// Inject offline fetch/XHR + history shim so file:// never gets stuck loading assets
 const offlineRuntime = `<script>
 window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
 (function() {
@@ -52,7 +50,6 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     history.pushState = function(s, t, u) { try { return origPush(s, t, u); } catch (e) {} };
     history.replaceState = function(s, t, u) { try { return origReplace(s, t, u); } catch (e) {} };
   } catch (e) {}
-
   function lookupAsset(url) {
     if (!url || typeof url !== "string") return null;
     var clean = url.split("?")[0].split("#")[0].replace(/^file:\\/\\/\\/.*\\/build\\//, "").replace(/^\\.\\//, "").replace(/^\\//, "");
@@ -63,22 +60,18 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     }
     return null;
   }
-
   var origFetch = window.fetch;
   window.fetch = function(input, init) {
     var url = typeof input === "string" ? input : (input && input.url);
     var dataUrl = lookupAsset(url);
-    if (dataUrl) {
-      return origFetch(dataUrl);
-    }
+    if (dataUrl) return origFetch(dataUrl);
     return origFetch.apply(this, arguments);
   };
 })();
-</script>`;
+<\/script>`;
 
 html = html.replace("<head>", () => "<head>" + offlineRuntime);
 
-// Inline CSS files safely
 html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href) => {
   const cleanHref = href.split("?")[0].replace(/^\.?\//, "");
   const filePath = path.join(buildDir, cleanHref);
@@ -94,7 +87,6 @@ html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href
   return match;
 });
 
-// Inline JS files safely
 html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, (match, src) => {
   const cleanSrc = src.split("?")[0].replace(/^\.?\//, "");
   const filePath = path.join(buildDir, cleanSrc);
@@ -105,7 +97,6 @@ html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, (m
   return match;
 });
 
-// Inline clipitor.js
 const clipitorPath = path.join(buildDir, "clipitor.js");
 if (fs.existsSync(clipitorPath)) {
   const clipitorCode = fs.readFileSync(clipitorPath, "utf8").replace(/<\/script>/gi, "<\\/script>");
@@ -116,10 +107,9 @@ if (fs.existsSync(clipitorPath)) {
   );
 }
 
-// Inline wizard hat favicon
 if (assetMap["favicon.ico"]) {
   html = html.replace(/href=["'][^"']*favicon\.ico["']/gi, () => `href="${assetMap["favicon.ico"]}"`);
 }
 
 fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
-console.log("Bundled full Cliptor-Offline.html size (MB):", (fs.statSync(path.join(buildDir, "Cliptor-Offline.html")).size / (1024 * 1024)).toFixed(2));
+console.log("Bundled Cliptor-Offline.html MB:", (fs.statSync(path.join(buildDir, "Cliptor-Offline.html")).size / (1024 * 1024)).toFixed(2));
