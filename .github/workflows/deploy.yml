@@ -28,8 +28,7 @@ jobs:
         working-directory: own-repo
         run: |
           git rm -rf .
-          cp -r ../candlestick-102/* .
-          cp -r ../candlestick-102/.[!.]* . 2>/dev/null || true
+          rsync -a --exclude='.git' ../candlestick-102/ .
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
           git add -A
