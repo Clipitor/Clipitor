@@ -118,6 +118,44 @@ class EditorSettings extends Component {
               </div>
             </div>
           }
+            <div className="editor-settings-group">
+            <div
+              onClick={() => {
+                const next = !(localStorage.getItem('clp_cam_border') === 'true');
+                window._clpCamBorderOn = next;
+                localStorage.setItem('clp_cam_border', String(next));
+                this.forceUpdate();
+                if (window.wickEditor && window.wickEditor.project) {
+                  window.wickEditor.project.view.render();
+                }
+              }}
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginTop: '14px',
+                paddingTop: '10px',
+                borderTop: '1px solid rgba(255,255,255,0.12)',
+                cursor: 'pointer',
+                userSelect: 'none'
+              }}
+            >
+              <span style={{ fontSize: '14px', color: 'rgb(225,225,225)' }}>Camera Border</span>
+              <input
+                type="checkbox"
+                checked={localStorage.getItem('clp_cam_border') === 'true'}
+                readOnly
+                style={{
+                  width: '20px',
+                  height: '20px',
+                  accentColor: 'rgb(76,175,80)',
+                  cursor: 'pointer',
+                  margin: 0
+                }}
+              />
+            </div>
+          </div>
 
         </div>
       </div>
