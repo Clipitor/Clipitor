@@ -125,8 +125,8 @@ class EditorSettings extends Component {
                 window._clpCamBorderOn = next;
                 localStorage.setItem('clp_cam_border', String(next));
                 this.forceUpdate();
-                if (window.wickEditor && window.wickEditor.project) {
-                  window.wickEditor.project.view.render();
+                if (window.project && window.project.view) {
+                  window.project.view.render();
                 }
               }}
               style={{
