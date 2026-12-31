@@ -576,7 +576,7 @@ class Inspector extends Component {
    * Renders an inspector row allowing viewing and editing of the selection's pivot x y position.
    */
   renderPivot = () => {
-    var { x, y } = this.getSelectionAttribute('relativePivot');
+  const pivot = (this.props.selection && this.props.selection.pivot) || { x: 0, y: 0 };
     return (
       <InspectorDualNumericInput
         tooltip1="Pivot X"
