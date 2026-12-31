@@ -205,6 +205,44 @@ Wick.View.Project = class extends Wick.View {
         this.resize();
         this._renderSVGCanvas();
         this._updateCanvasContainerBGColor();
+        // Native Blue Camera Border (shows stage bounds even inside nested Clips)
+        if (window._clpCamBorderOn === undefined) {
+            window._clpCamBorderOn = localStorage.getItem('clp_cam_border') === 'true';
+        }
+
+        const guiLayer = this.paper && this.paper.project && this.paper.project.layers.find(l => l && l.name === 'wick_project_gui');
+        if (guiLayer) {
+            guiLayer.children.slice().forEach(ch => {
+                if (ch && ch._clpIsCameraBorder) ch.remove();
+            });
+
+            if (window._clpCamBorderOn && !this.model.playing && !this.model._playing) {
+                const w = Number(this.model.width) || 720;
+                const h = Number(this.model.height) || 480;
+
+                const rect = new this.paper.Path.Rectangle({
+                    from: new this.paper.Point(0, 0),
+                    to: new this.paper.Point(w, h),
+                    strokeColor: '#2636e1',
+                    strokeWidth: 4,
+                    strokeScaling: false,
+                    fillColor: null,
+                    locked: true,
+                    insert: false
+                });
+                rect._clpIsCameraBorder = true;
+
+                if (this.model.focus && this.model.root && this.model.focus !== this.model.root && this.model.focus.view && this.model.focus.view.group) {
+                    try {
+                        rect.transform(this.model.focus.view.group.globalMatrix.inverted());
+                    } catch (e) {}
+                }
+
+                guiLayer.addChild(rect);
+                rect.bringToFront();
+            }
+        }
+
     }
 
     /**
