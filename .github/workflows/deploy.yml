@@ -1,4 +1,3 @@
-
 name: Deploy Custom Candlestick (Clipitor)
 
 on:
@@ -29,47 +28,49 @@ jobs:
         run: |
           rm -rf engine/src
           cp -r candlestick-engine/engine/src engine/src
-          node -e '
-            const fs = require("fs");
-            const file = "engine/src/view/View.Project.js";
-            let code = fs.readFileSync(file, "utf8");
-            const camBorderCode = `
-              if (window._clpCamBorderOn === undefined) {
-                window._clpCamBorderOn = localStorage.getItem("clp_cam_border") === "true";
-              }
-              const guiLayer = this.paper && this.paper.project && this.paper.project.layers.find(l => l && l.name === "wick_project_gui");
-              if (guiLayer) {
-                guiLayer.children.slice().forEach(ch => {
-                  if (ch && ch._clpIsCameraBorder) ch.remove();
+          cat << 'EOF' > inject-border.js
+          const fs = require("fs");
+          const file = "engine/src/view/View.Project.js";
+          let code = fs.readFileSync(file, "utf8");
+          const camBorderCode = `
+            if (window._clpCamBorderOn === undefined) {
+              window._clpCamBorderOn = localStorage.getItem("clp_cam_border") === "true";
+            }
+            const guiLayer = this.paper && this.paper.project && this.paper.project.layers.find(l => l && l.name === "wick_project_gui");
+            if (guiLayer) {
+              guiLayer.children.slice().forEach(ch => {
+                if (ch && ch._clpIsCameraBorder) ch.remove();
+              });
+              if (window._clpCamBorderOn && !this.model.playing && !this.model._playing) {
+                const w = Number(this.model.width) || 720;
+                const h = Number(this.model.height) || 480;
+                const rect = new this.paper.Path.Rectangle({
+                  from: new this.paper.Point(0, 0),
+                  to: new this.paper.Point(w, h),
+                  strokeColor: "#2636e1",
+                  strokeWidth: 4,
+                  strokeScaling: false,
+                  fillColor: null,
+                  locked: true,
+                  insert: false
                 });
-                if (window._clpCamBorderOn && !this.model.playing && !this.model._playing) {
-                  const w = Number(this.model.width) || 720;
-                  const h = Number(this.model.height) || 480;
-                  const rect = new this.paper.Path.Rectangle({
-                    from: new this.paper.Point(0, 0),
-                    to: new this.paper.Point(w, h),
-                    strokeColor: "#2636e1",
-                    strokeWidth: 4,
-                    strokeScaling: false,
-                    fillColor: null,
-                    locked: true,
-                    insert: false
-                  });
-                  rect._clpIsCameraBorder = true;
-                  if (this.model.focus && this.model.root && this.model.focus !== this.model.root && this.model.focus.view && this.model.focus.view.group) {
-                    try {
-                      rect.transform(this.model.focus.view.group.globalMatrix.inverted());
-                    } catch (e) {}
-                  }
-                  guiLayer.addChild(rect);
-                  rect.bringToFront();
+                rect._clpIsCameraBorder = true;
+                if (this.model.focus && this.model.root && this.model.focus !== this.model.root && this.model.focus.view && this.model.focus.view.group) {
+                  try {
+                    rect.transform(this.model.focus.view.group.globalMatrix.inverted());
+                  } catch (e) {}
                 }
+                guiLayer.addChild(rect);
+                rect.bringToFront();
               }
-              this._updateCanvasContainerBGColor();
-            `;
-            code = code.replace("this._updateCanvasContainerBGColor();", camBorderCode);
-            fs.writeFileSync(file, code);
-          '
+            }
+            this._updateCanvasContainerBGColor();
+          `;
+          code = code.replace("this._updateCanvasContainerBGColor();", camBorderCode);
+          fs.writeFileSync(file, code);
+          EOF
+          node inject-border.js
+          rm -f inject-border.js
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -90,35 +91,37 @@ jobs:
 
       - name: Bundle Standalone Offline HTML for iPad
         run: |
-          node -e '
-            const fs = require("fs");
-            const path = require("path");
-            const buildDir = "build";
-            let html = fs.readFileSync(path.join(buildDir, "index.html"), "utf8");
-            const clipitorCode = fs.existsSync(path.join(buildDir, "clipitor.js"))
-              ? fs.readFileSync(path.join(buildDir, "clipitor.js"), "utf8")
-              : "";
+          cat << 'EOF' > bundle-offline.js
+          const fs = require("fs");
+          const path = require("path");
+          const buildDir = "build";
+          let html = fs.readFileSync(path.join(buildDir, "index.html"), "utf8");
+          const clipitorCode = fs.existsSync(path.join(buildDir, "clipitor.js"))
+            ? fs.readFileSync(path.join(buildDir, "clipitor.js"), "utf8")
+            : "";
 
-            html = html.replace(/<link[^>]+href="([^"]+\.css)"[^>]*>/g, (m, href) => {
-              const file = path.join(buildDir, href.replace(/^\.?\//, ""));
-              return fs.existsSync(file) ? `<style>${fs.readFileSync(file, "utf8")}</style>` : m;
-            });
+          html = html.replace(/<link[^>]+href="([^"]+\.css)"[^>]*>/g, (m, href) => {
+            const file = path.join(buildDir, href.replace(/^\.?\//, ""));
+            return fs.existsSync(file) ? "<style>" + fs.readFileSync(file, "utf8") + "</style>" : m;
+          });
 
-            html = html.replace(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/g, (m, src) => {
-              const file = path.join(buildDir, src.replace(/^\.?\//, ""));
-              if (!fs.existsSync(file)) return m;
-              const js = fs.readFileSync(file, "utf8").replace(/<\/script>/gi, "<\\/script>");
-              return `<script>${js}<\/script>`;
-            });
+          html = html.replace(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/g, (m, src) => {
+            const file = path.join(buildDir, src.replace(/^\.?\//, ""));
+            if (!fs.existsSync(file)) return m;
+            const js = fs.readFileSync(file, "utf8").replace(/<\/script>/gi, "<\\/script>");
+            return "<script>" + js + "</script>";
+          });
 
-            const safeClipitor = JSON.stringify(clipitorCode);
-            html = html.replace(
-              /const code = await \(await fetch\([^)]+\)\)\.text\(\);/,
-              `const code = ${safeClipitor};`
-            );
+          const safeClipitor = JSON.stringify(clipitorCode);
+          html = html.replace(
+            /const code = await \(await fetch\([^)]+\)\)\.text\(\);/,
+            "const code = " + safeClipitor + ";"
+          );
 
-            fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
-          '
+          fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
+          EOF
+          node bundle-offline.js
+          rm -f bundle-offline.js
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
