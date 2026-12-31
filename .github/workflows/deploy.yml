@@ -16,17 +16,12 @@ jobs:
     steps:
       - name: Checkout Clipitor Branch
         uses: actions/checkout@v4
-
-      - name: Checkout Candlestick 1.3.0 Engine
-        uses: actions/checkout@v4
         with:
-          repository: Candlestickers/Candlestick
-          path: candlestick-130
+          fetch-depth: 0
 
-      - name: Sync 1.3.0 Engine & Inject Camera Border
+      - name: Restore Clean Engine + Keep Camera Border
         run: |
-          rm -rf engine/src
-          cp -r candlestick-130/engine/src engine/src
+          git checkout bfc6f4a -- engine/src
           node -e '
             const fs = require("fs");
             const file = "engine/src/view/View.Project.js";
