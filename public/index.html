@@ -62,18 +62,22 @@
 <script>
   window.addEventListener('load', () => {
     const boot = setInterval(async () => {
-      const ed = window.wickEditor;
-      if (ed && ed.project && ed.project.activeFrame) {
-        clearInterval(boot);
-        window.project = ed.project;
-        const code = await (await fetch('./clipitor.js?v=' + Date.now())).text();
-        const mockClip = { project: ed.project, x: 0, y: 0, opacity: 1 };
-        (new Function(code)).call(mockClip);
-        console.log('[Clipitor] Loaded successfully!');
+      if (window.Wick && window.Wick.ObjectCache && window.Wick.ObjectCache.getAllObjects) {
+        const projects = window.Wick.ObjectCache.getAllObjects().filter(o => o && o.classname === 'Project');
+        if (projects.length > 0) {
+          clearInterval(boot);
+          const proj = projects[projects.length - 1];
+          window.project = proj;
+          const code = await (await fetch('./clipitor.js?v=' + Date.now())).text();
+          const mockClip = { project: proj, x: 0, y: 0, opacity: 1 };
+          (new Function(code)).call(mockClip);
+          console.log('[Clipitor] Booted via Wick.ObjectCache!');
+        }
       }
     }, 300);
   });
 </script>
+
 
 
 <body>
