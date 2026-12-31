@@ -113,7 +113,7 @@ class WelcomeModal extends Component {
                     </div>
                     <div id="welcome-message-container" className="modal-main-container">
                         <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Clipitor!</div>
-                        <div id="welcome-modal-version" className="welcome-modal-item"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}</div>
+                        <div id="welcome-modal-version" className="welcome-modal-item"><a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href={this.forumPost}</a></div>
                         <div id="welcome-modal-subtitle" className="welcome-modal-item">Clipitor features:</div>
                         <div id="welcome-modal-message" className="welcome-modal-item">
                             {this.renderUpdates()}
