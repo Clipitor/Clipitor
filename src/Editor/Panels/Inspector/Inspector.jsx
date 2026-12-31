@@ -17,13 +17,14 @@
  * along with Wick Editor.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+
 import React, { Component } from 'react';
 import './_inspector.scss';
 import './_inspectorselector.scss';
 import 'bootstrap/dist/css/bootstrap.min.css';
 
 import InspectorTitle from './InspectorTitle/InspectorTitle';
-
+import Clipit0rPanel from './Clipit0rPanel';
 import InspectorNumericSlider from './InspectorRow/InspectorRowTypes/InspectorNumericSlider';
 import InspectorTextInput from './InspectorRow/InspectorRowTypes/InspectorTextInput';
 import InspectorNumericInput from './InspectorRow/InspectorRowTypes/InspectorNumericInput';
@@ -723,6 +724,7 @@ class Inspector extends Component {
   renderFrame = () => {
     return (
         <div className="inspector-content">
+        <Clipit0rPanel project={this.props.project} />
           {this.renderIdentifier()}
           {this.renderFrameLength()}
           {this.renderSoundContent()}
@@ -735,6 +737,7 @@ class Inspector extends Component {
    */
   renderLayer = () => {
     return  (
+      <Clipit0rPanel project={this.props.project} />
       <div className="inspector-content">
         {this.renderName()}
         {this.renderOpacity()}
@@ -810,6 +813,7 @@ class Inspector extends Component {
    * Renders the inspector view for all properties of a clip selection.
    */
   renderClip = () => {
+    <Clipit0rPanel project={this.props.project} />
     return ( this.renderGroupContent() );
   }
 
