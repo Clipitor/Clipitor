@@ -17,6 +17,7 @@ html = html.replace(/<script[^>]+src="([^"]+\.js)"[^>]*><\/script>/g, (m, src) =
   if (!fs.existsSync(file)) return m;
   const js = fs.readFileSync(file, "utf8").replace(/<\/script>/gi, "<\\/script>");
   return "<script>" + js + "</script>";
+  
 });
 
 const safeClipitor = JSON.stringify(clipitorCode);
