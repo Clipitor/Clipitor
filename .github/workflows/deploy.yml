@@ -14,11 +14,49 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Own Repo
+        uses: actions/checkout@v4
+        with:
+          path: own-repo
+
       - name: Checkout Candlestick 1.0
         uses: actions/checkout@v4
         with:
           repository: Candlestickers/Candlestick
           ref: '1.0'
+          path: candlestick
+
+      - name: Inject Clipit0r Addon
+        run: |
+          cp own-repo/Clipit0r.wickobj candlestick/public/Clipit0r.wickobj
+          cat << 'EOF' >> candlestick/public/index.html
+          <script>
+            window.addEventListener('load', () => {
+              const waitForEditor = setInterval(async () => {
+                if (window.wickEditor && window.wickEditor.project && window.wickEditor.project.activeFrame) {
+                  clearInterval(waitForEditor);
+                  try {
+                    const res = await fetch('./Clipit0r.wickobj');
+                    const blob = await res.blob();
+                    const file = new File([blob], 'Clipit0r.wickobj');
+                    window.wickEditor.importFile(file, () => {
+                      setTimeout(() => {
+                        const frame = window.wickEditor.project.activeFrame;
+                        const clip = frame.clips.slice(-1)[0];
+                        if (clip) {
+                          clip.runScript('default');
+                          clip.runScript('load');
+                          clip.remove();
+                          window.wickEditor.project.draw();
+                        }
+                      }, 500);
+                    });
+                  } catch (e) { console.error('Clipit0r load failed:', e); }
+                }
+              }, 500);
+            });
+          </script>
+          EOF
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -26,9 +64,11 @@ jobs:
           node-version: '16'
 
       - name: Install dependencies
+        working-directory: candlestick
         run: npm install --legacy-peer-deps
 
       - name: Build Engine and Web App
+        working-directory: candlestick
         env:
           PUBLIC_URL: .
           CI: false
@@ -40,7 +80,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: './build'
+          path: './candlestick/build'
 
   deploy:
     needs: build
