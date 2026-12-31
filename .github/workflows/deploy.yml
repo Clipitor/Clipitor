@@ -1,4 +1,4 @@
-name: Deploy Candlestick 1.0.2 + Clipit0r
+name: Deploy Candlestick 1.0.2 + Clipit0r Native JS
 
 on:
   push:
@@ -26,13 +26,33 @@ jobs:
           ref: '1.0'
           path: candlestick
 
-      - name: Inject Clipit0r + 1.0.2 Compatibility Shim
+      - name: Extract Clipit0r JS and Inject into Candlestick
         run: |
-          cp own-repo/Clipit0r.wickobj candlestick/public/Clipit0r.wickobj
+          mkdir -p clipit0r_extracted
+          unzip -o own-repo/Clipit0r.wickobj -d clipit0r_extracted
+          cp -r clipit0r_extracted/* candlestick/public/
+          node -e '
+            const fs = require("fs");
+            const files = fs.readdirSync("clipit0r_extracted").filter(f => f.endsWith(".json"));
+            let scripts = [];
+            function findScripts(obj) {
+              if (!obj || typeof obj !== "object") return;
+              if (Array.isArray(obj.scripts)) {
+                obj.scripts.forEach(s => { if (s.src) scripts.push(s.src); });
+              }
+              Object.values(obj).forEach(findScripts);
+            }
+            files.forEach(f => {
+              const data = JSON.parse(fs.readFileSync("clipit0r_extracted/" + f, "utf8"));
+              findScripts(data);
+            });
+            fs.writeFileSync("candlestick/public/clipit0r.js", scripts.join("\n;\n"));
+            console.log("Extracted " + scripts.length + " script(s) from Clipit0r.wickobj");
+          '
           cat << 'EOF' >> candlestick/public/index.html
           <script>
-            // 1.0.2 Compatibility Bridge: provides the Timeline/Gap Fill anchor in Settings > Editor
-            const settingsObserver = new MutationObserver(() => {
+            // 1.0.2 Settings Bridge: creates Gap Fill anchor under Onion Skinning
+            new MutationObserver(() => {
               const modal = document.querySelector('.settings-modal, [class*="settings"]');
               if (!modal || document.getElementById('clipit0r-102-anchor')) return;
               const labels = Array.from(modal.querySelectorAll('div, label, span, p'));
@@ -40,43 +60,22 @@ jobs:
               if (onionLabel && onionLabel.parentElement) {
                 const anchor = document.createElement('div');
                 anchor.id = 'clipit0r-102-anchor';
-                anchor.style.marginTop = '12px';
-                anchor.innerHTML = '<div style="display:none;">Gap Fill:</div>';
+                anchor.innerHTML = '<div>Gap Fill:</div>';
+                anchor.firstChild.style.display = 'none';
                 onionLabel.parentElement.appendChild(anchor);
               }
-            });
-            settingsObserver.observe(document.body, { childList: true, subtree: true });
+            }).observe(document.body, { childList: true, subtree: true });
 
-            // Auto-load and initialize Clipit0r.wickobj
+            // Run extracted Clipit0r JS once wickEditor is ready
             window.addEventListener('load', () => {
-              let injected = false;
-              const waitForEditor = setInterval(async () => {
-                const ed = window.wickEditor;
-                if (!injected && ed && ed.project && ed.project.activeFrame && ed.paper && ed.paper.project) {
-                  injected = true;
-                  clearInterval(waitForEditor);
-                  try {
-                    const res = await fetch('./Clipit0r.wickobj');
-                    const blob = await res.blob();
-                    const file = new File([blob], 'Clipit0r.wickobj', { type: 'application/octet-stream' });
-                    ed.importFile(file, () => {
-                      setTimeout(() => {
-                        const frame = ed.project.activeFrame;
-                        const clip = frame.clips.find(c => c.identifier === 'Clipit0r') || frame.clips.slice(-1)[0];
-                        if (clip) {
-                          clip.runScript('default');
-                          clip.runScript('load');
-                          clip.remove();
-                          ed.project.draw();
-                          if (ed.syncInterfaces) ed.syncInterfaces();
-                        }
-                      }, 400);
-                    });
-                  } catch (e) {
-                    console.error('Clipit0r injection failed:', e);
-                  }
+              const boot = setInterval(() => {
+                if (window.wickEditor && window.wickEditor.project && window.wickEditor.project.activeFrame) {
+                  clearInterval(boot);
+                  const s = document.createElement('script');
+                  s.src = './clipit0r.js';
+                  document.body.appendChild(s);
                 }
-              }, 400);
+              }, 300);
             });
           </script>
           EOF
