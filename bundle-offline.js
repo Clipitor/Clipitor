@@ -15,12 +15,7 @@ const mimeTypes = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".json": "application/json",
-  ".wasm": "application/wasm",
-  ".zip": "application/zip"
+  ".json": "application/json"
 };
 
 const assetMap = {};
@@ -31,16 +26,20 @@ function walkDir(dir) {
       walkDir(full);
     } else {
       const rel = path.relative(buildDir, full).replace(/\\/g, "/");
+      const size = fs.statSync(full).size;
       if (
+        size > 250 * 1024 ||
         rel === "index.html" ||
         rel === "Cliptor-Offline.html" ||
         rel === "download.html" ||
         rel === "clipitor.js" ||
-        rel.startsWith("coreAssets/") ||
         rel.endsWith(".js") ||
         rel.endsWith(".css") ||
         rel.endsWith(".map") ||
-        rel.endsWith(".wick")
+        rel.endsWith(".wick") ||
+        rel.endsWith(".mp3") ||
+        rel.endsWith(".wav") ||
+        rel.endsWith(".zip")
       ) {
         continue;
       }
