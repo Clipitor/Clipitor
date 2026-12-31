@@ -1,105 +1,27 @@
-name: Deploy Candlestick 1.0.2 + Clipit0r
+name: Reset Repo to Candlestick 1.0.2
 
 on:
   push:
-    branches: [ development, main, master ]
+    branches: [ development ]
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 jobs:
-  build:
+  reset-to-102:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Own Repo
-        uses: actions/checkout@v4
-        with:
-          path: own-repo
-
       - name: Checkout Candlestick 1.0.2
         uses: actions/checkout@v4
         with:
           repository: Candlestickers/Candlestick
           ref: '1.0'
-          path: candlestick
+          fetch-depth: 0
 
-      - name: Extract Clipit0r Script and Inject
+      - name: Push 1.0.2 Source to Own Repo
         run: |
-          node -e '
-            const fs = require("fs");
-            const data = JSON.parse(fs.readFileSync("own-repo/Clipit0r.wickobj", "utf8"));
-            const src = data.object.scripts[0].src;
-            fs.writeFileSync("candlestick/public/clipit0r.js", src);
-            console.log("Extracted Clipit0r chars:", src.length);
-          '
-          cat << 'EOF' >> candlestick/public/index.html
-          <script>
-            // 1.0.2 Settings Bridge: creates Gap Fill anchor under Onion Skinning
-            new MutationObserver(() => {
-              const modal = document.querySelector('.settings-modal, [class*="settings"]');
-              if (!modal || document.getElementById('clipit0r-102-anchor')) return;
-              const labels = Array.from(modal.querySelectorAll('div, label, span, p'));
-              const onionLabel = labels.find(el => el.textContent && el.textContent.trim().startsWith('Onion Skinning'));
-              if (onionLabel && onionLabel.parentElement) {
-                const anchor = document.createElement('div');
-                anchor.id = 'clipit0r-102-anchor';
-                anchor.innerHTML = '<div>Gap Fill:</div>';
-                anchor.firstChild.style.display = 'none';
-                onionLabel.parentElement.appendChild(anchor);
-              }
-            }).observe(document.body, { childList: true, subtree: true });
-
-            // Fetch clipit0r.js and call it with a mock clipSelf containing wickEditor.project
-            window.addEventListener('load', () => {
-              const boot = setInterval(async () => {
-                const ed = window.wickEditor;
-                if (ed && ed.project && ed.project.activeFrame) {
-                  clearInterval(boot);
-                  window.project = ed.project;
-                  const code = await (await fetch('./clipit0r.js?v=' + Date.now())).text();
-                  const mockClip = { project: ed.project, x: 0, y: 0, opacity: 1 };
-                  (new Function(code)).call(mockClip);
-                  console.log('[Clipit0r] Booted natively with mockClip!');
-                }
-              }, 300);
-            });
-          </script>
-          EOF
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '16'
-
-      - name: Install dependencies
-        working-directory: candlestick
-        run: npm install --legacy-peer-deps
-
-      - name: Build Engine and Web App
-        working-directory: candlestick
-        env:
-          PUBLIC_URL: .
-          CI: false
-          DISABLE_ESLINT_PLUGIN: true
-        run: |
-          npm run build-engine
-          npm run build
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: './candlestick/build'
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git remote add myfork https://x-access-token:${{ secrets.GITHUB_TOKEN }}@https://github.com{{ github.repository }}.git
+          git push myfork HEAD:development --force
