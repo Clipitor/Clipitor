@@ -118,44 +118,48 @@ class EditorSettings extends Component {
               </div>
             </div>
           }
-            <div className="editor-settings-group">
+                   <div className="editor-settings-group">
+          <div className="editor-settings-group-title">
+            Camera Border
+          </div>
+          <div className="editor-settings-group-row">
             <div
               onClick={() => {
-                const next = !(localStorage.getItem('clp_cam_border') === 'true');
+                const next = !window._clpCamBorderOn;
                 window._clpCamBorderOn = next;
                 localStorage.setItem('clp_cam_border', String(next));
-                this.forceUpdate();
                 if (window.project && window.project.view) {
                   window.project.view.render();
                 }
+                this.forceUpdate();
               }}
               style={{
                 width: '100%',
+                height: '34px',
+                backgroundColor: '#FFFFFF',
+                color: '#333333',
+                borderRadius: '2px',
+                padding: '0 10px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                marginTop: '14px',
-                paddingTop: '10px',
-                borderTop: '1px solid rgba(255,255,255,0.12)',
+                fontSize: '14px',
+                fontWeight: 500,
                 cursor: 'pointer',
+                boxSizing: 'border-box',
                 userSelect: 'none'
               }}
             >
-              <span style={{ fontSize: '14px', color: 'rgb(225,225,225)' }}>Camera Border</span>
+              <span>Show Blue Stage Border</span>
               <input
                 type="checkbox"
-                checked={localStorage.getItem('clp_cam_border') === 'true'}
+                checked={Boolean(window._clpCamBorderOn)}
                 readOnly
-                style={{
-                  width: '20px',
-                  height: '20px',
-                  accentColor: 'rgb(76,175,80)',
-                  cursor: 'pointer',
-                  margin: 0
-                }}
+                style={{ width: '18px', height: '18px', accentColor: '#2636e1', cursor: 'pointer', margin: 0 }}
               />
             </div>
           </div>
+        </div>
 
         </div>
       </div>
