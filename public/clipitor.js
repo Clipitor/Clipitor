@@ -893,3 +893,148 @@ window.project = window.wickEditor && window.wickEditor.project;
     applyClipMasks();
   }, 40);
 })();
+  // === CLIPITOR — PART 6: Asset Library "Plugins" Manager (.js & .wickobj) ===
+  const startPluginManager = () => {
+    if (document.getElementById("clp-plugin-drawer")) return;
+
+    const STORAGE_KEY = "clp_saved_plugins_v1";
+    const loadPlugins = () => {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (e) { return []; }
+    };
+    const savePlugins = (list) => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
+    };
+
+    const runPluginCode = (name, code) => {
+      try {
+        const proj = getProject();
+        const mockClip = { project: proj, x: -99999, y: -99999, opacity: 0 };
+        (new Function(code)).call(mockClip);
+        console.log("[Cliptor Plugin] Activated:", name);
+      } catch (err) {
+        console.error("[Cliptor Plugin] Error in " + name + ":", err);
+        alert("Plugin error in " + name + ": " + err.message);
+      }
+    };
+
+    // Auto-run enabled saved plugins on startup
+    loadPlugins().forEach(pl => {
+      if (pl.enabled !== false && pl.code) runPluginCode(pl.name, pl.code);
+    });
+
+    const drawer = document.createElement("div");
+    drawer.id = "clp-plugin-drawer";
+    drawer.style.cssText = "display:none;flex-direction:column;gap:6px;padding:8px;background:#232323;border-top:1px solid #141414;border-bottom:1px solid #141414;font-family:'Nunito Sans',sans-serif;font-size:12.5px;color:#eee;";
+
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = ".js,.wickobj,.txt";
+    fileInput.style.display = "none";
+
+    const topRow = document.createElement("div");
+    topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;";
+    topRow.innerHTML = `<span style="font-weight:700;color:#fff;">Installed Plugins</span>
+      <button type="button" id="clp-pl-import" style="background:#4caf50;color:#fff;border:none;border-radius:3px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;">+ Import .js / .wickobj</button>`;
+
+    const listBox = document.createElement("div");
+    listBox.style.cssText = "display:flex;flex-direction:column;gap:4px;max-height:130px;overflow-y:auto;";
+
+    drawer.appendChild(topRow);
+    drawer.appendChild(listBox);
+    drawer.appendChild(fileInput);
+
+    const renderList = () => {
+      const plugins = loadPlugins();
+      listBox.innerHTML = plugins.length ? "" : `<div style="color:#888;font-size:11.5px;padding:2px 0;">No plugins imported yet.</div>`;
+      plugins.forEach((pl, idx) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:#2f2f2f;padding:4px 6px;border-radius:3px;";
+        row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;" title="${pl.name}">${pl.name}</span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" ${pl.enabled !== false ? "checked" : ""} title="Auto-run on startup" style="cursor:pointer;"/>
+            <button type="button" title="Run now" style="background:#1e90ff;color:#fff;border:none;border-radius:2px;padding:1px 5px;font-size:11px;cursor:pointer;">Run</button>
+            <button type="button" title="Remove" style="background:#d9534f;color:#fff;border:none;border-radius:2px;padding:1px 5px;font-size:11px;cursor:pointer;">×</button>
+          </div>`;
+        const [chk, runBtn, delBtn] = row.querySelectorAll("input, button");
+        chk.onchange = () => {
+          const all = loadPlugins();
+          all[idx].enabled = chk.checked;
+          savePlugins(all);
+        };
+        runBtn.onclick = () => runPluginCode(pl.name, pl.code);
+        delBtn.onclick = () => {
+          const all = loadPlugins();
+          all.splice(idx, 1);
+          savePlugins(all);
+          renderList();
+        };
+        listBox.appendChild(row);
+      });
+    };
+
+    topRow.querySelector("#clp-pl-import").onclick = () => fileInput.click();
+
+    fileInput.onchange = async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      fileInput.value = "";
+      try {
+        let extractedCode = "";
+        if (file.name.toLowerCase().endsWith(".wickobj") && window.JSZip) {
+          const zip = await window.JSZip.loadAsync(file);
+          const jsonEntry = zip.file("wickobj.json") || Object.values(zip.files).find(f => f.name.endsWith(".json"));
+          if (!jsonEntry) throw new Error("No wickobj.json found inside .wickobj");
+          const data = JSON.parse(await jsonEntry.async("string"));
+          const scripts = (data.object && data.object.scripts) || data.scripts || [];
+          extractedCode = scripts.map(s => s.src || s.code || "").join("\n\n");
+          if (!extractedCode) {
+            const rawStr = JSON.stringify(data);
+            const match = rawStr.match(/"src"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+            if (match) extractedCode = JSON.parse('"' + match[1] + '"');
+          }
+        } else {
+          extractedCode = await file.text();
+        }
+        if (!extractedCode.trim()) throw new Error("No runnable script found in file.");
+
+        const plugins = loadPlugins();
+        const existingIdx = plugins.findIndex(p => p.name === file.name);
+        const entry = { name: file.name, code: extractedCode, enabled: true };
+        if (existingIdx >= 0) plugins[existingIdx] = entry;
+        else plugins.push(entry);
+        savePlugins(plugins);
+        renderList();
+        runPluginCode(file.name, extractedCode);
+      } catch (err) {
+        alert("Failed to import plugin: " + err.message);
+      }
+    };
+
+    // Mount a "Plugins" toggle button right in the Asset Library header
+    const mountButton = () => {
+      const assetHeader = Array.from(document.querySelectorAll("*")).find(el =>
+        el.children.length === 0 && el.textContent && el.textContent.trim() === "Asset Library"
+      );
+      if (!assetHeader || document.getElementById("clp-plugins-tab-btn")) return;
+      const bar = assetHeader.parentElement;
+      const btn = document.createElement("button");
+      btn.id = "clp-plugins-tab-btn";
+      btn.type = "button";
+      btn.textContent = "Plugins";
+      btn.style.cssText = "margin-left:6px;background:#3a3a3a;color:#fff;border:1px solid #555;border-radius:3px;padding:1px 6px;font-size:11.5px;font-weight:700;cursor:pointer;";
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const open = drawer.style.display === "none";
+        drawer.style.display = open ? "flex" : "none";
+        btn.style.background = open ? "#4caf50" : "#3a3a3a";
+        if (open) renderList();
+      };
+      bar.appendChild(btn);
+      const panel = bar.parentElement;
+      if (panel) panel.insertBefore(drawer, bar.nextSibling);
+    };
+
+    setInterval(mountButton, 1000);
+    mountButton();
+  };
+  startPluginManager();
