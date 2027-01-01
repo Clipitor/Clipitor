@@ -1,331 +1,826 @@
+window.project = window.wickEditor && window.wickEditor.project;
+// === CLIPITOR — Audio Scrubbing
 (function (clipSelf) {
-  // =========================================================================
-  // FEATURE 1: Core Project Resolver
-  // =========================================================================
-  const resolveProject = () => {
-    if (clipSelf && clipSelf.project) return (window.project = clipSelf.project);
-    if (window.project) return window.project;
-    if (window.Wick && window.Wick.ObjectCache && window.Wick.ObjectCache.getAllObjects) {
-      const list = window.Wick.ObjectCache.getAllObjects().filter(o => o && o.classname === "Project");
-      if (list.length) return (window.project = list[list.length - 1]);
+  if (clipSelf && clipSelf.project) {
+    window.project = clipSelf.project;
+    clipSelf.x = -99999;
+    clipSelf.y = -99999;
+    clipSelf.opacity = 0;
+  }
+
+  const st = {
+    fpOpen: localStorage.getItem("clp_fp_open") === "true"
+  };
+
+  const getProject = () => {
+    if (window.project && window.project.activeTimeline) return window.project;
+    if (window.Wick && Wick.ObjectCache && Wick.ObjectCache.getAllObjects) {
+      const allP = Wick.ObjectCache.getAllObjects().filter(o => o && o.classname === "Project");
+      if (allP.length) {
+        window.project = allP[allP.length - 1];
+        return window.project;
+      }
     }
     return null;
   };
-  window.project = resolveProject();
 
-  // =========================================================================
-  // FEATURE 2: Hide Clip Border Toggle
-  // =========================================================================
-  const initClipBorderToggle = () => {
-    let hideBorders = localStorage.getItem("clp_hide_clip_borders") === "true";
+  const startAudioScrubbing = () => {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    let ac = AC ? new AC() : null;
+    const bufCache = new Map();
+    let lastTlId = null, lastPos = -1, scrubNode = null, scrubHowl = null;
 
-    const applyBorderVisibility = (proj) => {
-      if (!proj || !proj.activeTimeline || !proj.activeTimeline.layers) return;
-      proj.activeTimeline.layers.forEach(l => {
-        const f = l.activeFrame;
-        if (!f || !f.clips) return;
-        f.clips.forEach(c => {
-          if (c.view && c.view.group && c.view.group.children) {
-            c.view.group.children.forEach(ch => {
-              if (ch && ch.strokeColor && ch.dashArray && ch.dashArray.length > 0) {
-                ch.visible = !hideBorders;
-              }
-            });
-          }
-        });
-      });
+    const wakeAC = () => {
+      if (AC && (!ac || ac.state === "closed")) { ac = new AC(); bufCache.clear(); }
+      if (ac && ac.state !== "running") ac.resume().catch(() => {});
+      if (window.Howler && window.Howler.ctx && window.Howler.ctx.state !== "running") window.Howler.ctx.resume().catch(() => {});
+      return ac;
+    };
+    ["pointerdown", "touchstart", "click"].forEach(ev => window.addEventListener(ev, wakeAC, { capture: true, passive: true }));
+
+    const stopScrub = () => {
+      if (scrubHowl) { try { scrubHowl.howl.stop(scrubHowl.id); } catch (e) {} scrubHowl = null; }
+      if (scrubNode) { try { scrubNode.stop(); } catch (e) {} scrubNode = null; }
     };
 
-    setInterval(() => {
-      const proj = resolveProject();
-      if (!proj) return;
-      applyBorderVisibility(proj);
-      if (proj.playing) return;
-
-      const sel = (proj.selection && proj.selection.getSelectedObjects && proj.selection.getSelectedObjects()) || [];
-      const selectedClip = sel.length === 1 && sel[0] && sel[0].classname === "Clip" ? sel[0] : null;
-      const existing = document.getElementById("clp-clip-border-box");
-
-      if (!selectedClip) {
-        if (existing) existing.remove();
-        return;
-      }
-
-      const inspectorBody = document.querySelector(".inspector-body") || document.querySelector(".inspector-content");
-      if (!inspectorBody) return;
-
-      let box = existing;
-      if (!box) {
-        box = document.createElement("div");
-        box.id = "clp-clip-border-box";
-        box.className = "inspector-item";
-        box.style.cssText = "display:flex;flex-direction:column;margin:4px 0 6px 0;";
-        const fp = inspectorBody.querySelector(".wick-frame-picker-container") || inspectorBody.querySelector(".wick-frame-picker-switch");
-        if (fp && fp.parentElement === inspectorBody) {
-          inspectorBody.insertBefore(box, fp.nextSibling);
-        } else {
-          inspectorBody.appendChild(box);
-        }
-      }
-
-      const key = `${selectedClip.uuid}_${hideBorders}`;
-      if (box.dataset.key === key) return;
-      box.dataset.key = key;
-
-      box.innerHTML = `
-        <div id="clp-border-row" style="display:flex;align-items:center;justify-content:space-between;font-size:13px;color:rgb(225,225,225);cursor:pointer;padding:2px 0;">
-          <span>Hide Clip Border</span>
-          <input type="checkbox" ${hideBorders ? "checked" : ""} readOnly style="width:18px;height:18px;accent-color:rgb(76,175,80);cursor:pointer;margin:0;"/>
-        </div>
-      `;
-      box.querySelector("#clp-border-row").onclick = () => {
-        hideBorders = !hideBorders;
-        localStorage.setItem("clp_hide_clip_borders", String(hideBorders));
-        applyBorderVisibility(proj);
-        box.dataset.key = "";
-      };
-    }, 200);
-  };
-  initClipBorderToggle();
-
-  // =========================================================================
-  // FEATURE 3: Layer Rigging (Parent Layer & Mask Layer)
-  // =========================================================================
-  const initLayerRigging = () => {
-    const parentMap = {};
-    const maskMap = {};
-
-    setInterval(() => {
-      const proj = resolveProject();
-      if (!proj || !proj.activeTimeline || !proj.activeTimeline.layers) return;
-      const layers = proj.activeTimeline.layers;
-
-      layers.forEach(layer => {
-        const parentUuid = parentMap[layer.uuid];
-        const isMask = Boolean(maskMap[layer.uuid]);
-        const frame = layer.activeFrame;
-        if (!frame || !frame.clips) return;
-
-        if (parentUuid) {
-          const pLayer = layers.find(l => l.uuid === parentUuid);
-          const pClip = pLayer && pLayer.activeFrame && pLayer.activeFrame.clips && pLayer.activeFrame.clips[0];
-          if (pClip) {
-            frame.clips.forEach(c => {
-              if (!c._clpBaseOffset) {
-                c._clpBaseOffset = {
-                  x: c.x - pClip.x,
-                  y: c.y - pClip.y,
-                  rot: (c.rotation || 0) - (pClip.rotation || 0)
-                };
-              }
-              const rad = ((pClip.rotation || 0) - (pClip._clpInitRot || 0)) * (Math.PI / 180);
-              const ox = c._clpBaseOffset.x;
-              const oy = c._clpBaseOffset.y;
-              c.x = pClip.x + (ox * Math.cos(rad) - oy * Math.sin(rad));
-              c.y = pClip.y + (ox * Math.sin(rad) + oy * Math.cos(rad));
-              c.rotation = (pClip.rotation || 0) + c._clpBaseOffset.rot;
-            });
-          }
-        }
-        if (isMask && frame.view && frame.view.objectsLayer) {
-          frame.view.objectsLayer.opacity = proj.playing ? 0 : 0.35;
-        }
-      });
-
-      if (proj.playing) return;
-      const sel = (proj.selection && proj.selection.getSelectedObjects && proj.selection.getSelectedObjects()) || [];
-      const selectedLayer = sel.length === 1 && sel[0] && sel[0].classname === "Layer" ? sel[0] : null;
-      const existing = document.getElementById("clp-layer-rig-box");
-
-      if (!selectedLayer) {
-        if (existing) existing.remove();
-        return;
-      }
-
-      const inspectorBody = document.querySelector(".inspector-body") || document.querySelector(".inspector-content");
-      if (!inspectorBody) return;
-
-      let box = existing;
-      if (!box) {
-        box = document.createElement("div");
-        box.id = "clp-layer-rig-box";
-        box.className = "inspector-item";
-        box.style.cssText = "display:flex;flex-direction:column;gap:8px;padding-top:8px;margin-top:6px;border-top:2px solid rgb(25,25,25);color:rgb(225,225,225);font-size:13px;";
-        inspectorBody.appendChild(box);
-      }
-
-      const key = `${selectedLayer.uuid}_${parentMap[selectedLayer.uuid] || ""}_${Boolean(maskMap[selectedLayer.uuid])}_${layers.length}`;
-      if (box.dataset.key === key) return;
-      box.dataset.key = key;
-
-      const options = [`<option value="">None</option>`]
-        .concat(layers.filter(l => l.uuid !== selectedLayer.uuid).map(l =>
-          `<option value="${l.uuid}" ${parentMap[selectedLayer.uuid] === l.uuid ? "selected" : ""}>${l.name || "Layer"}</option>`
-        )).join("");
-
-      box.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <span>Parent Layer</span>
-          <select id="clp-parent-sel" style="flex:1;height:26px;background:#fff;color:#333;border:none;border-radius:2px;padding:0 6px;">${options}</select>
-        </div>
-        <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
-          <span>Mask Layer</span>
-          <input id="clp-mask-chk" type="checkbox" ${maskMap[selectedLayer.uuid] ? "checked" : ""} style="width:18px;height:18px;accent-color:rgb(76,175,80);cursor:pointer;margin:0;"/>
-        </label>
-      `;
-
-      box.querySelector("#clp-parent-sel").onchange = (e) => {
-        parentMap[selectedLayer.uuid] = e.target.value || null;
-        if (selectedLayer.activeFrame && selectedLayer.activeFrame.clips) {
-          selectedLayer.activeFrame.clips.forEach(c => { delete c._clpBaseOffset; });
-        }
-        box.dataset.key = "";
-      };
-      box.querySelector("#clp-mask-chk").onchange = (e) => {
-        maskMap[selectedLayer.uuid] = e.target.checked;
-        box.dataset.key = "";
-      };
-    }, 150);
-  };
-  initLayerRigging();
-
-  // =========================================================================
-  // FEATURE 4: Always-On Audio Scrubbing
-  // =========================================================================
-  const initAudioScrubbing = () => {
-    let lastScrubPos = null;
-    let audioCtx = null;
-
-    setInterval(() => {
-      const proj = resolveProject();
-      if (!proj || proj.playing || !proj.activeTimeline) return;
-      const pos = proj.activeTimeline.playheadPosition;
-      if (lastScrubPos === null) {
-        lastScrubPos = pos;
-        return;
-      }
-      if (pos !== lastScrubPos) {
-        lastScrubPos = pos;
-        const fps = proj.framerate || 24;
-        const sliceSec = 1 / fps;
-        (proj.activeTimeline.layers || []).forEach(layer => {
-          if (layer.hidden) return;
-          const frame = layer.getFrameAtPlayheadPosition(pos);
-          if (!frame || !frame.sound) return;
+    const scrubFrameSound = async (tl, pos, fps, proj) => {
+      if (!tl || !tl.layers) return;
+      const ctx = wakeAC();
+      stopScrub();
+      for (const lay of tl.layers) {
+        if (lay.hidden) continue;
+        const fr = (lay.frames || new Array()).find(f => f && pos >= f.start && pos <= f.end);
+        const sRef = fr && (fr.sound || fr.soundAssetUUID);
+        if (!sRef) continue;
+        const off = ((fr.soundStart || 0) / 1000) + ((pos - fr.start) / fps);
+        if (off < 0) continue;
+        const asset = typeof sRef === "object" ? sRef : (proj.getAssetByUUID && proj.getAssetByUUID(sRef));
+        if (!asset) continue;
+        const howl = asset._sound || asset._howl || (asset.sound && asset.sound._sound);
+        if (howl && typeof howl.play === "function") {
           try {
-            const offset = Math.max(0, (pos - frame.start) * sliceSec);
-            if (frame.sound.play) {
-              frame.sound.play({ offset: offset, duration: sliceSec });
-            } else if (frame.sound.src) {
-              if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-              const a = new Audio(frame.sound.src);
-              a.currentTime = offset;
-              a.play().catch(() => {});
-              setTimeout(() => a.pause(), sliceSec * 1000);
-            }
+            const id = howl.play();
+            howl.seek(off, id);
+            scrubHowl = { howl, id };
+            setTimeout(() => { try { howl.stop(id); } catch (e) {} }, 65);
+            continue;
           } catch (e) {}
-        });
-      }
-    }, 45);
-  };
-  initAudioScrubbing();
-})(this);
-  // =========================================================================
-  // FEATURE 2: Split Frame Button & Hide Clip Border Toggle
-  // =========================================================================
-  const initClipTools = () => {
-    let hideBorders = localStorage.getItem("clp_hide_clip_borders") === "true";
-
-    const applyBorderVisibility = (proj) => {
-      if (!proj || !proj.activeTimeline || !proj.activeTimeline.layers) return;
-      proj.activeTimeline.layers.forEach(l => {
-        const f = l.activeFrame;
-        if (!f || !f.clips) return;
-        f.clips.forEach(c => {
-          if (c.view && c.view.group && c.view.group.children) {
-            c.view.group.children.forEach(ch => {
-              if (ch && ch.strokeColor && ch.dashArray && ch.dashArray.length > 0) {
-                ch.visible = !hideBorders;
-              }
-            });
+        }
+        let src = asset.dataURL || asset.src;
+        if (!src && asset.uuid && window.Wick && Wick.FileCache && Wick.FileCache.getFile) {
+          const f = Wick.FileCache.getFile(asset.uuid);
+          if (f) src = f.dataURL || f.src || (typeof f === "string" ? f : null);
+        }
+        if (src && ctx) {
+          let job = bufCache.get(asset.uuid);
+          if (!job) {
+            job = fetch(src).then(r => r.arrayBuffer()).then(ab => ctx.decodeAudioData(ab)).catch(() => null);
+            if (asset.uuid) bufCache.set(asset.uuid, job);
           }
-        });
-      });
+          const buf = await job;
+          if (buf && off < buf.duration) {
+            const node = ctx.createBufferSource();
+            node.buffer = buf;
+            node.connect(ctx.destination);
+            node.start(0, off, Math.min(buf.duration - off, 0.065));
+            scrubNode = node;
+          }
+        }
+      }
     };
 
     setInterval(() => {
-      const proj = resolveProject();
-      if (!proj) return;
-      applyBorderVisibility(proj);
-      if (proj.playing) return;
+      try {
+        const proj = getProject();
+        if (!proj) return;
+        if (proj.focus && (proj.focus.identifier === "WickDreamsAddon" || proj.focus.identifier === "WickedFlash" || proj.focus.identifier === "Clipitor")) {
+          proj.focus = proj.root;
+          if (proj.view) proj.view.render();
+        }
+        if (proj.playing || proj._playing) { stopScrub(); return; }
+        const tl = proj.activeTimeline || proj.timeline;
+        if (!tl) return;
+        const pos = tl.playheadPosition;
+        if (tl.uuid !== lastTlId) { lastTlId = tl.uuid; lastPos = pos; return; }
+        if (pos !== lastPos) {
+          lastPos = pos;
+          scrubFrameSound(tl, pos, proj.framerate || 12, proj);
+        }
+      } catch (e) {}
+    }, 55);
+  };
+// === CLIPITOR — Clip Inspector & Layer Inspector UI 
+  const svgThumbCache = new Map();
 
-      const sel = (proj.selection && proj.selection.getSelectedObjects && proj.selection.getSelectedObjects()) || [];
-      const selectedClip = sel.length === 1 && sel[0] && sel[0].classname === "Clip" ? sel[0] : null;
-      const existingSplit = document.getElementById("clp-split-frame-box");
-      const existingBorder = document.getElementById("clp-clip-border-box");
+  const getClipFrameSVGs = (clip) => {
+    if (!clip || !clip.timeline || !clip.timeline.layers) return new Array();
+    const cacheKey = clip.uuid + "_" + (clip.timeline.length || 1) + "_" + clip.timeline.layers.length;
+    if (svgThumbCache.has(cacheKey)) return svgThumbCache.get(cacheKey);
 
-      if (!selectedClip) {
-        if (existingSplit) existingSplit.remove();
-        if (existingBorder) existingBorder.remove();
+    try {
+      const origP = clip.timeline.playheadPosition;
+      for (let fi = 1; fi <= (clip.timeline.length || 1); fi++) {
+        clip.timeline.playheadPosition = fi;
+        if (clip.view && clip.view.render) clip.view.render();
+      }
+      clip.timeline.playheadPosition = origP;
+      if (clip.view && clip.view.render) clip.view.render();
+    } catch (e) {}
+
+    const layers = clip.timeline.layers.filter(l => !l.hidden).reverse();
+    const marks = new Array();
+    layers.forEach(l => (l.frames || new Array()).forEach(f => { marks[f.start] = true; marks[f.end + 1] = true; }));
+    marks.pop();
+    const ns = ["http:/", "/www.w3.org", "/2000/svg"].join("");
+    const out = new Array();
+    marks.forEach((ok, idx) => {
+      if (!ok) return;
+      let svg = "";
+      let bounds = null;
+      layers.forEach(l => {
+        const f = l.getFrameAtPlayheadPosition(idx);
+        if (f && f.contentful && f.view && f.view.objectsLayer) {
+          const lay = f.view.objectsLayer;
+          svg += lay.exportSVG({ asString: true });
+          if (lay.strokeBounds && lay.strokeBounds.width > 0) {
+            bounds = bounds ? bounds.unite(lay.strokeBounds) : lay.strokeBounds.clone();
+          }
+        }
+      });
+      const pad = 4;
+      const vb = bounds
+        ? (bounds.x - pad) + " " + (bounds.y - pad) + " " + (bounds.width + pad * 2) + " " + (bounds.height + pad * 2)
+        : "-50 -50 100 100";
+      const raw = '<svg version="1.1" xmlns="' + ns + '" viewBox="' + vb + '">' + svg + '</svg>';
+      out.push({ image: "data:image/svg+xml;base64," + window.btoa(unescape(encodeURIComponent(raw))), index: idx });
+    });
+    svgThumbCache.set(cacheKey, out);
+    return out;
+  };
+
+  const getSelectedObjects = () => {
+    const p = getProject();
+    return (p && p.selection && p.selection.getSelectedObjects && p.selection.getSelectedObjects()) || new Array();
+  };
+
+  const resolveClipLayer = (clip, tl) => {
+    if (!clip) return null;
+    const layers = (tl && tl.layers) || new Array();
+    return clip.parentLayer
+      || (clip.parentFrame && clip.parentFrame.parent)
+      || (clip.parent && clip.parent.parent)
+      || layers.find(l => l && Array.isArray(l.frames) && l.frames.some(f => Array.isArray(f.clips) && f.clips.includes(clip)))
+      || (tl && tl.activeLayer)
+      || null;
+  };
+
+  const startFramePickerUI = () => {
+    document.querySelectorAll("#clp-clip-box, #clp-layer-box, #clp-m1-css").forEach(n => n.remove());
+    if (window._clpInspObserver) {
+      try { window._clpInspObserver.disconnect(); } catch (e) {}
+    }
+
+    const css = document.createElement("style");
+    css.id = "clp-m1-css";
+    css.textContent = [
+      "#clp-clip-box{border-bottom:2px solid rgb(25,25,25);flex-direction:column;align-items:center;padding:6px 10px 8px 10px;display:none;width:100%;box-sizing:border-box;font-family:'Nunito Sans',sans-serif;user-select:none;}",
+      "#clp-clip-box.is-visible{display:flex!important;}",
+      "#clp-layer-box{border-top:2px solid rgb(25,25,25);flex-direction:column;align-items:center;padding:8px 10px;margin-top:4px;display:none;width:100%;box-sizing:border-box;font-family:'Nunito Sans',sans-serif;user-select:none;}",
+      "#clp-layer-box.is-visible{display:flex!important;}",
+
+      
+      "#clp-clip-box .clp-split-btn{width:100%;height:28px;margin-bottom:6px;background-color:rgb(30,144,255);color:rgb(255,255,255);border:none;border-radius:2px;padding:2px;font-size:15.5px;font-weight:400;cursor:pointer;touch-action:manipulation;}",
+      "#clp-clip-box .clp-split-btn:hover{filter:brightness(1.06);}",
+      ".clp-field-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;}",
+      ".clp-field-row:first-child{margin-top:0px;}",
+      ".clp-field-lbl{font-size:13px;font-weight:400;color:rgb(225,225,225);white-space:nowrap;}",
+      ".clp-field-sel{flex:1;min-width:0;height:26px;background-color:#FFFFFF;color:#333333;border:none;border-radius:2px;padding:0 26px 0 8px;font-family:'Nunito Sans',sans-serif;font-size:13.5px;font-weight:400;outline:none;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:linear-gradient(to bottom,#CCCCCC,#CCCCCC),url(\"data:image/svg+xml;utf8,<svg xmlns='http://w3.org' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>\");background-repeat:no-repeat,no-repeat;background-position:right 24px center,right 7px center;background-size:1px 16px,12px 12px;}",
+      "#clp-border-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:7px;padding:3px 0;cursor:pointer;touch-action:manipulation;}",
+      "#clp-border-lbl{font-size:13.5px;font-weight:600;color:rgb(225,225,225);white-space:nowrap;}",
+      "#clp-chk-clipborder{width:20px;height:20px;min-width:20px;min-height:20px;accent-color:rgb(76,175,80);cursor:pointer;flex:none;margin:0;}"
+    ].join("\n");
+    document.head.appendChild(css);
+
+    const clipBox = document.createElement("div");
+    clipBox.id = "clp-clip-box";
+    clipBox.className = "inspector-item";
+    clipBox.innerHTML = '<button type="button" class="wick-button clp-split-btn" id="clp-btn-split-frame">Split Frame</button>'
+      + '<div id="clp-border-row"><span id="clp-border-lbl">Hide Clip Border</span><input type="checkbox" id="clp-chk-clipborder"/></div>';
+
+    const layerBox = document.createElement("div");
+    layerBox.id = "clp-layer-box";
+    layerBox.className = "inspector-item";
+    layerBox.innerHTML = '<div class="clp-field-row"><span class="clp-field-lbl">Parent Layer</span><select class="clp-field-sel" id="clp-parent-sel"><option value="">None</option></select></div>'
+      + '<div class="clp-field-row"><span class="clp-field-lbl">Mask Layer</span><select class="clp-field-sel" id="clp-mask-sel"><option value="">None</option></select></div>';
+// === CLIPITOR — Split Frame, Layer Inspector, Clip Inspector Features
+    const splitFrameBtn = clipBox.querySelector("#clp-btn-split-frame");
+    const borderRow = clipBox.querySelector("#clp-border-row");
+    const borderChk = clipBox.querySelector("#clp-chk-clipborder");
+    const parentSel = layerBox.querySelector("#clp-parent-sel");
+    const maskSel = layerBox.querySelector("#clp-mask-sel");
+
+    const findInspectorRoot = () => document.querySelector(".inspector") || document.querySelector("[class*='inspector' i]");
+
+    const findInspectorContainer = () => {
+      const insp = findInspectorRoot();
+      if (!insp) return null;
+      return insp.querySelector(".inspector-content") || insp.querySelector("[class*='content' i]") || insp.querySelector("[class*='body' i]") || insp;
+    };
+
+        const ensureInspectorBoxesMounted = () => {
+      const container = findInspectorContainer();
+      if (!container) return;
+
+      // 1. Mount clipBox right above Name in Inspector Clip
+      const inputs = Array.from(container.querySelectorAll("input"));
+      const nameInput = inputs.find(inp => (inp.placeholder || "").toLowerCase().includes("name"));
+      if (nameInput) {
+        let nameRow = nameInput.parentElement;
+        while (nameRow && nameRow.parentElement && nameRow.parentElement !== container) {
+          nameRow = nameRow.parentElement;
+        }
+        if (nameRow && nameRow.parentElement === container) {
+          if (clipBox.parentElement !== container || clipBox.nextElementSibling !== nameRow) {
+            container.insertBefore(clipBox, nameRow);
+          }
+        }
+      }
+
+      // 2. Mount layerBox directly at the bottom of container (never inside Opacity's flex row!)
+      if (layerBox.parentElement !== container || container.lastElementChild !== layerBox) {
+        container.appendChild(layerBox);
+      }
+    };
+
+    const getSelectedLayer = () => {
+      const sel = getSelectedObjects();
+      if (!Array.isArray(sel) || sel.length !== 1) return null;
+      const obj = sel[0];
+      if (!obj) return null;
+      if (obj.classname === "Layer") return obj;
+      if (obj.classname === "Frame" && obj.parent && obj.parent.classname === "Layer") return obj.parent;
+      return null;
+    };
+
+    splitFrameBtn.onpointerdown = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const p = getProject();
+      const tl = p && (p.activeTimeline || p.timeline);
+      const sel = getSelectedObjects();
+      const clip = (Array.isArray(sel) && sel.length === 1 && sel[0] && sel[0].classname === "Clip") ? sel[0] : null;
+      if (!p || !tl || !clip) return;
+
+      const frame = clip.parentFrame;
+      const layer = resolveClipLayer(clip, tl);
+      const pos = tl.playheadPosition;
+      const idx = frame && Array.isArray(frame.clips) ? frame.clips.indexOf(clip) : 0;
+
+      if (frame && frame.cut && pos && frame.start < pos && pos <= frame.end) {
+        frame.cut();
+        const rf = (layer && layer.frames && layer.frames.find(f => f.start === pos)) || (layer && layer.activeFrame);
+        const target = (rf && rf.clips && (rf.clips[idx] || rf.clips[0])) || clip;
+        if (clip._hideBorder) target._hideBorder = true;
+        p.selection.clear();
+        p.selection.select(target);
+        if (p.projectDidChange) p.projectDidChange();
+        if (p.view) p.view.render();
+        if (p.guiElement) p.guiElement.draw();
+        refreshInspectorBoxes(true);
+      }
+    };
+
+    maskSel.onchange = (e) => {
+      const p = getProject();
+      const targetLay = getSelectedLayer();
+      if (!targetLay) return;
+
+      const maskUUID = e.target.value || null;
+      targetLay._clpMaskUUID = maskUUID;
+      try {
+        const map = JSON.parse(localStorage.getItem("clp_layer_masks_v1") || "{}");
+        if (!maskUUID) delete map[targetLay.uuid];
+        else map[targetLay.uuid] = maskUUID;
+        localStorage.setItem("clp_layer_masks_v1", JSON.stringify(map));
+      } catch (err) {}
+
+      if (window._clpApplyClipMasks) window._clpApplyClipMasks();
+      if (p && p.view) p.view.render();
+      refreshInspectorBoxes(true);
+    };
+
+    const setClipBorderHidden = (hide) => {
+      const p = getProject();
+      const sel = getSelectedObjects();
+      const clip = (Array.isArray(sel) && sel.length === 1 && sel[0] && sel[0].classname === "Clip") ? sel[0] : null;
+      if (!p || !clip) return;
+      clip._hideBorder = Boolean(hide);
+      borderChk.checked = clip._hideBorder;
+      if (p.view) p.view.render();
+    };
+
+    borderChk.onchange = (e) => setClipBorderHidden(e.target.checked);
+    borderRow.onpointerdown = (e) => {
+      if (e.target === borderChk) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setClipBorderHidden(!borderChk.checked);
+    };
+
+    let lastStateKey = "";
+    let lastClipUuid = "";
+
+    const refreshInspectorBoxes = (force) => {
+      const p = getProject();
+      if (!p || p.playing) return;
+
+      ensureInspectorBoxesMounted();
+      const sel = getSelectedObjects();
+      const tl = p.activeTimeline || p.timeline;
+      const clip = (Array.isArray(sel) && sel.length === 1 && sel[0] && sel[0].classname === "Clip") ? sel[0] : null;
+      const selectedLay = getSelectedLayer();
+
+      const layers = ((tl && tl.layers) || new Array()).filter(l => l && l.name !== "WickDreamsAddon" && l.name !== "WickedFlash" && l.name !== "Clipitor");
+      const laySig = layers.map(l => l.uuid + ":" + l.name).join(",");
+
+      if (selectedLay) {
+        layerBox.classList.add("is-visible");
+        if (selectedLay._clpMaskUUID === undefined) {
+          try {
+            const map = JSON.parse(localStorage.getItem("clp_layer_masks_v1") || "{}");
+            if (map[selectedLay.uuid]) selectedLay._clpMaskUUID = map[selectedLay.uuid];
+          } catch (err) {}
+        }
+        const curParent = selectedLay._clpParentUUID || "";
+        const curMask = selectedLay._clpMaskUUID || "";
+        const layerKey = "L|" + selectedLay.uuid + "|" + curParent + "|" + curMask + "|" + laySig;
+        if (force || layerKey !== window._clpLastLayerKey) {
+          window._clpLastLayerKey = layerKey;
+          const otherLayersHtml = '<option value="">None</option>'
+            + layers.filter(l => l.uuid !== selectedLay.uuid).map(l => '<option value="' + l.uuid + '">' + (l.name || "Layer") + '</option>').join("");
+          parentSel.innerHTML = otherLayersHtml;
+          parentSel.value = curParent;
+          maskSel.innerHTML = otherLayersHtml;
+          maskSel.value = curMask;
+        }
+      } else {
+        layerBox.classList.remove("is-visible");
+        window._clpLastLayerKey = "";
+      }
+
+      if (!clip) {
+        clipBox.classList.remove("is-visible");
+        
+        lastStateKey = "none";
+        lastClipUuid = "";
         return;
       }
 
-      const inspectorBody = document.querySelector(".inspector-body") || document.querySelector(".inspector-content");
-      if (!inspectorBody) return;
+      
+        
+        
+      
 
-      // 1. Blue "Split Frame" button right ABOVE Toggle Frame Picker
-      let splitBox = existingSplit;
-      if (!splitBox) {
-        splitBox = document.createElement("div");
-        splitBox.id = "clp-split-frame-box";
-        splitBox.className = "inspector-item";
-        splitBox.style.cssText = "display:flex;flex-direction:column;margin-bottom:6px;";
-        inspectorBody.insertBefore(splitBox, inspectorBody.firstChild);
+      borderChk.checked = Boolean(clip._hideBorder);
+
+      
+
+      clipBox.classList.add("is-visible");
+    };
+
+    
+    window._clpRefreshInspector = refreshInspectorBoxes;
+    const inspTarget = document.querySelector(".inspector") || document.querySelector("[class*='inspector' i]") || document.body;
+    const obs = new MutationObserver(() => {
+    obs.disconnect();
+    refreshInspectorBoxes(false);
+    obs.observe(inspTarget, { childList: true, subtree: true });
+    });
+    window._clpInspObserver = obs;
+    refreshInspectorBoxes(true);
+    obs.observe(inspTarget, { childList: true, subtree: true });
+    window.addEventListener("pointerup", () => refreshInspectorBoxes(false), true);
+    };
+// === CLIPITOR — Layer Parenting 
+  const getSavedParents = () => {
+    try {
+      return JSON.parse(localStorage.getItem("clp_layer_parents_v2") || "{}");
+    } catch (e) { return {}; }
+  };
+
+  const setSavedParent = (childUUID, data) => {
+    const map = getSavedParents();
+    if (!data) delete map[childUUID];
+    else map[childUUID] = data;
+    localStorage.setItem("clp_layer_parents_v2", JSON.stringify(map));
+  };
+
+  const getLayerFrame = (layer, pos) => {
+    if (!layer || !Array.isArray(layer.frames)) return null;
+    return layer.frames.find(f => f && pos >= f.start && pos <= f.end) || null;
+  };
+
+  const getLayerClip = (layer, pos) => {
+    const fr = getLayerFrame(layer, pos);
+    return (fr && Array.isArray(fr.clips) && fr.clips[0]) || null;
+  };
+
+  const computeLocalRig = (pClip, cClip) => {
+    const dx = (cClip.x || 0) - (pClip.x || 0);
+    const dy = (cClip.y || 0) - (pClip.y || 0);
+    const pRotRad = ((pClip.rotation || 0) * Math.PI) / 180;
+    const cos = Math.cos(-pRotRad);
+    const sin = Math.sin(-pRotRad);
+    const psx = (pClip.scaleX && Math.abs(pClip.scaleX) > 0.0001) ? pClip.scaleX : 1;
+    const psy = (pClip.scaleY && Math.abs(pClip.scaleY) > 0.0001) ? pClip.scaleY : 1;
+    return {
+      lx: (dx * cos - dy * sin) / psx,
+      ly: (dx * sin + dy * cos) / psy,
+      lRot: (cClip.rotation || 0) - (pClip.rotation || 0),
+      lSx: (cClip.scaleX || 1) / psx,
+      lSy: (cClip.scaleY || 1) / psy
+    };
+  };
+
+  const getInterpolatedChildRig = (childLay, cFrame, pos) => {
+    const baseRig = (cFrame && cFrame._clpRig) || childLay._clpRig;
+    const tweens = (cFrame && Array.isArray(cFrame.tweens)) ? cFrame.tweens.slice().sort((a, b) => a.playheadPosition - b.playheadPosition) : new Array();
+    if (!tweens.length) return baseRig;
+
+    const localPos = pos - cFrame.start + 1;
+    const valid = tweens.filter(tw => tw && tw._clpRig);
+    if (!valid.length) return baseRig;
+
+    let prev = valid[0];
+    let next = valid[valid.length - 1];
+    for (let i = 0; i < valid.length; i++) {
+      if (valid[i].playheadPosition <= localPos) prev = valid[i];
+      if (valid[i].playheadPosition >= localPos) { next = valid[i]; break; }
+    }
+    if (prev === next || next.playheadPosition === prev.playheadPosition) return prev._clpRig;
+
+    const t = Math.max(0, Math.min(1, (localPos - prev.playheadPosition) / (next.playheadPosition - prev.playheadPosition)));
+    const a = prev._clpRig;
+    const b = next._clpRig;
+    return {
+      lx: a.lx + (b.lx - a.lx) * t,
+      ly: a.ly + (b.ly - a.ly) * t,
+      lRot: a.lRot + (b.lRot - a.lRot) * t,
+      lSx: a.lSx + (b.lSx - a.lSx) * t,
+      lSy: a.lSy + (b.lSy - a.lSy) * t
+    };
+  };
+
+  const hydrateSavedParents = (tl) => {
+    if (!tl || !Array.isArray(tl.layers)) return;
+    const map = getSavedParents();
+    tl.layers.forEach(lay => {
+      if (!lay || !lay.uuid || !map[lay.uuid]) return;
+      if (lay._clpParentUUID === undefined) {
+        lay._clpParentUUID = map[lay.uuid].parentUUID;
+        lay._clpRig = map[lay.uuid].rig || null;
       }
-      if (splitBox.dataset.uuid !== selectedClip.uuid) {
-        splitBox.dataset.uuid = selectedClip.uuid;
-        splitBox.innerHTML = `<button type="button" id="clp-btn-split-frame" style="width:100%;height:26px;background:rgb(30,144,255);color:#fff;border:none;border-radius:3px;font-size:12.5px;font-weight:700;cursor:pointer;">Split Frame</button>`;
-        splitBox.querySelector("#clp-btn-split-frame").onclick = () => {
-          const tl = proj.activeTimeline || proj.timeline;
-          const fr = selectedClip.parentFrame;
-          const pos = tl && tl.playheadPosition;
-          if (fr && fr.cut && pos && fr.start < pos && pos <= fr.end) {
-            fr.cut();
-            if (proj.view && proj.view.render) proj.view.render();
+      const frameRigs = map[lay.uuid].frameRigs || {};
+      if (Array.isArray(lay.frames)) {
+        lay.frames.forEach(fr => {
+          if (fr && fr.uuid && !fr._clpRig && frameRigs[fr.uuid]) {
+            fr._clpRig = frameRigs[fr.uuid];
           }
-        };
+        });
+      }
+    });
+  };
+
+  const saveLayerRigState = (childLay) => {
+    const frameRigs = {};
+    if (Array.isArray(childLay.frames)) {
+      childLay.frames.forEach(fr => {
+        if (fr && fr.uuid && fr._clpRig) frameRigs[fr.uuid] = fr._clpRig;
+      });
+    }
+    setSavedParent(childLay.uuid, {
+      parentUUID: childLay._clpParentUUID,
+      rig: childLay._clpRig,
+      frameRigs
+    });
+  };
+
+  let lastTimelinePos = -1;
+
+  const syncParentedLayers = (skipRender) => {
+    const p = getProject();
+    const tl = p && (p.activeTimeline || p.timeline);
+    if (!p || !tl || !Array.isArray(tl.layers)) return;
+    hydrateSavedParents(tl);
+
+    const pos = tl.playheadPosition || 1;
+    const playheadChanged = pos !== lastTimelinePos;
+    lastTimelinePos = pos;
+
+    const sel = getSelectedObjects();
+    const isPlaying = Boolean(p.playing || p._playing);
+    let movedAny = false;
+
+    tl.layers.forEach(childLay => {
+      if (!childLay || !childLay._clpParentUUID) return;
+      const parentLay = tl.layers.find(l => l && l.uuid === childLay._clpParentUUID);
+      const pClip = getLayerClip(parentLay, pos);
+      const cFrame = getLayerFrame(childLay, pos);
+      const cClip = (cFrame && Array.isArray(cFrame.clips) && cFrame.clips[0]) || null;
+      if (!pClip || !cClip) return;
+
+      if (!cFrame._clpRig) {
+        cFrame._clpRig = childLay._clpRig ? Object.assign({}, childLay._clpRig) : computeLocalRig(pClip, cClip);
+        if (!childLay._clpRig) childLay._clpRig = Object.assign({}, cFrame._clpRig);
+        saveLayerRigState(childLay);
       }
 
-      // 2. "Hide Clip Border" checkbox right BELOW Toggle Frame Picker
-      let borderBox = existingBorder;
-      if (!borderBox) {
-        borderBox = document.createElement("div");
-        borderBox.id = "clp-clip-border-box";
-        borderBox.className = "inspector-item";
-        borderBox.style.cssText = "display:flex;flex-direction:column;margin:4px 0 6px 0;";
-        const fp = inspectorBody.querySelector(".wick-frame-picker-container") || inspectorBody.querySelector(".wick-frame-picker-switch");
-        if (fp && fp.parentElement === inspectorBody) {
-          inspectorBody.insertBefore(borderBox, fp.nextSibling);
+      const tweens = (cFrame && Array.isArray(cFrame.tweens)) ? cFrame.tweens : new Array();
+      const localPos = pos - cFrame.start + 1;
+      const activeTween = tweens.find(tw => tw && tw.playheadPosition === localPos) || null;
+      const childSelected = Array.isArray(sel) && sel.includes(cClip) && !sel.includes(pClip);
+
+      // Update ONLY this frame's (or this tween diamond's) rig when user drags/poses child
+      if (!isPlaying && childSelected && !playheadChanged) {
+        const nextRig = computeLocalRig(pClip, cClip);
+        if (activeTween) {
+          activeTween._clpRig = nextRig;
         } else {
-          inspectorBody.appendChild(borderBox);
+          const r = cFrame._clpRig;
+          if (
+            Math.abs(nextRig.lx - r.lx) > 0.01 ||
+            Math.abs(nextRig.ly - r.ly) > 0.01 ||
+            Math.abs(nextRig.lRot - r.lRot) > 0.05 ||
+            Math.abs(nextRig.lSx - r.lSx) > 0.002 ||
+            Math.abs(nextRig.lSy - r.lSy) > 0.002
+          ) {
+            cFrame._clpRig = nextRig;
+            saveLayerRigState(childLay);
+          }
+        }
+        return;
+      }
+
+      if (activeTween && !activeTween._clpRig) {
+        activeTween._clpRig = computeLocalRig(pClip, cClip);
+      }
+
+      const r = getInterpolatedChildRig(childLay, cFrame, pos);
+      if (!r) return;
+
+      const psx = (pClip.scaleX && Math.abs(pClip.scaleX) > 0.0001) ? pClip.scaleX : 1;
+      const psy = (pClip.scaleY && Math.abs(pClip.scaleY) > 0.0001) ? pClip.scaleY : 1;
+      const sx = r.lx * psx;
+      const sy = r.ly * psy;
+      const pRotRad = ((pClip.rotation || 0) * Math.PI) / 180;
+      const cos = Math.cos(pRotRad);
+      const sin = Math.sin(pRotRad);
+
+      const targetX = (pClip.x || 0) + (sx * cos - sy * sin);
+      const targetY = (pClip.y || 0) + (sx * sin + sy * cos);
+      const targetRot = (pClip.rotation || 0) + r.lRot;
+      const targetSx = r.lSx * psx;
+      const targetSy = r.lSy * psy;
+
+      if (
+        Math.abs((cClip.x || 0) - targetX) > 0.01 ||
+        Math.abs((cClip.y || 0) - targetY) > 0.01 ||
+        Math.abs((cClip.rotation || 0) - targetRot) > 0.05 ||
+        Math.abs((cClip.scaleX || 1) - targetSx) > 0.002 ||
+        Math.abs((cClip.scaleY || 1) - targetSy) > 0.002
+      ) {
+        cClip.x = targetX;
+        cClip.y = targetY;
+        cClip.rotation = targetRot;
+        cClip.scaleX = targetSx;
+        cClip.scaleY = targetSy;
+        movedAny = true;
+      }
+    });
+
+    if (!skipRender && movedAny && p.view && p.view.render) p.view.render();
+  };
+// === CLIPITOR — PART 3B: Playback Hook & Top-Level Boot ===
+  const startLayerParenting = () => {
+    if (window.Wick && Wick.Timeline && Wick.Timeline.prototype.applyTweens && !Wick.Timeline.prototype._clpTweenHook) {
+      Wick.Timeline.prototype._clpTweenHook = true;
+      const origApplyTweens = Wick.Timeline.prototype.applyTweens;
+      Wick.Timeline.prototype.applyTweens = function () {
+        const res = origApplyTweens.apply(this, arguments);
+        syncParentedLayers(true);
+        return res;
+      };
+    }
+
+    if (window.Wick && Wick.View && Wick.View.Project && Wick.View.Project.prototype.render && !Wick.View.Project.prototype._clpSyncRender) {
+      Wick.View.Project.prototype._clpSyncRender = true;
+      const origProjRender = Wick.View.Project.prototype.render;
+      Wick.View.Project.prototype.render = function () {
+        syncParentedLayers(true);
+        return origProjRender.apply(this, arguments);
+      };
+    }
+
+    const tick = () => {
+      syncParentedLayers(false);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+
+    document.addEventListener("change", (e) => {
+      if (!e.target || e.target.id !== "clp-parent-sel") return;
+      const p = getProject();
+      const tl = p && (p.activeTimeline || p.timeline);
+      const sel = getSelectedObjects();
+      const selObj = (Array.isArray(sel) && sel.length === 1) ? sel[0] : null;
+      const childLay = selObj
+        ? (selObj.classname === "Layer" ? selObj : (selObj.classname === "Frame" ? selObj.parent : resolveClipLayer(selObj, tl)))
+        : null;
+      if (!childLay || !tl) return;
+
+      const targetParentUUID = e.target.value;
+      if (!targetParentUUID) {
+        childLay._clpParentUUID = null;
+        childLay._clpRig = null;
+        setSavedParent(childLay.uuid, null);
+      } else {
+        childLay._clpParentUUID = targetParentUUID;
+        const parentLay = (tl.layers || new Array()).find(l => l && l.uuid === targetParentUUID);
+        const pos = tl.playheadPosition || 1;
+        const pClip = getLayerClip(parentLay, pos);
+        const cClip = getLayerClip(childLay, pos);
+        childLay._clpRig = (pClip && cClip) ? computeLocalRig(pClip, cClip) : null;
+        setSavedParent(childLay.uuid, { parentUUID: targetParentUUID, rig: childLay._clpRig });
+      }
+      if (window._clpRefreshInspector) window._clpRefreshInspector(true);
+    }, true);
+  };
+
+  const initAddon = () => {
+    const p = getProject();
+    if (!window.Wick || !p) return false;
+
+    try {
+      p.root.timeline.layers.filter(l => l && (l.name === "WickDreamsAddon" || l.name === "WickedFlash" || l.name === "Clipitor")).forEach(l => {
+        l.locked = false;
+        l.hidden = false;
+        l.remove();
+      });
+    } catch (e) {}
+
+    if (!window._clipitorBooted) {
+      window._clipitorBooted = true;
+      startAudioScrubbing();
+      startLayerParenting();
+      startFramePickerUI();
+    }
+    return true;
+  };
+
+  if (!initAddon()) {
+    const boot = setInterval(() => { if (initAddon()) clearInterval(boot); }, 50);
+  }
+})(typeof this !== "undefined" ? this : null);
+
+
+// === CLIPITOR — Per-Clip Border Hider & Live Vector Clip Masking 
+(() => {
+  const applyPerClipBorders = () => {
+    const p = window.project;
+    const paper = p && p.view && p.view.paper && p.view.paper.project;
+    if (!paper || !Array.isArray(paper.layers)) return;
+
+    const hiddenMap = {};
+    if (window.Wick && Wick.ObjectCache && Wick.ObjectCache.getAllObjects) {
+      Wick.ObjectCache.getAllObjects().forEach(o => {
+        if (o && o.classname === "Clip" && o._hideBorder) {
+          hiddenMap["clip_border_" + o.uuid] = true;
+        }
+      });
+    }
+
+    const guiLayer = paper.layers.find(l => l && l.name === "wick_project_gui");
+    if (guiLayer && Array.isArray(guiLayer.children)) {
+      guiLayer.children.forEach(grp => {
+        const wt = grp && grp.data && grp.data.wickType;
+        if (typeof wt === "string" && wt.indexOf("clip_border_") === 0) {
+          const hide = Boolean(hiddenMap[wt]);
+          grp.visible = !hide;
+          grp.opacity = hide ? 0 : 1;
+        }
+      });
+    }
+  };
+
+  const collectBakedMaskPaths = (maskLay, pos, outList) => {
+    if (!maskLay || !Array.isArray(maskLay.frames)) return;
+    const fr = maskLay.frames.find(f => f && pos >= f.start && pos <= f.end);
+    if (!fr) return;
+
+    const walkPaper = (node) => {
+      if (!node) return;
+      if (node.className === "Path" || node.className === "CompoundPath") {
+        if (node.segments && node.segments.length >= 3) {
+          const clone = node.clone({ insert: false });
+          clone.closed = true;
+          clone.applyMatrix = true;
+          clone.transform(node.globalMatrix);
+          outList.push(clone);
+        } else if (Array.isArray(node.children)) {
+          node.children.forEach(walkPaper);
+        }
+      } else if (Array.isArray(node.children)) {
+        node.children.forEach(walkPaper);
+      }
+    };
+
+    if (Array.isArray(fr.clips) && fr.clips.length) {
+      fr.clips.forEach(c => { if (c && c.view && c.view.group) walkPaper(c.view.group); });
+    }
+    if (Array.isArray(fr.paths) && fr.paths.length) {
+      fr.paths.forEach(pt => { if (pt && pt.view && pt.view.item) walkPaper(pt.view.item); });
+    }
+  };
+
+  const applyClipMasks = () => {
+    const p = window.project;
+    const tl = p && (p.activeTimeline || p.timeline);
+    const paper = p && p.view && p.view.paper;
+    if (!tl || !Array.isArray(tl.layers) || !paper) return;
+
+    let maskMap = {};
+    try { maskMap = JSON.parse(localStorage.getItem("clp_layer_masks_v1") || "{}"); } catch (e) {}
+
+    const pos = tl.playheadPosition || 1;
+
+    tl.layers.forEach(lay => {
+      if (!lay) return;
+      if (lay._clpMaskUUID === undefined && maskMap[lay.uuid]) {
+        lay._clpMaskUUID = maskMap[lay.uuid];
+      }
+
+      const fr = Array.isArray(lay.frames) ? lay.frames.find(f => f && pos >= f.start && pos <= f.end) : null;
+      const targetClip = (fr && Array.isArray(fr.clips) && fr.clips[0]) || null;
+      const tGroup = targetClip && targetClip.view && targetClip.view.group;
+      if (!tGroup) return;
+
+      if (Array.isArray(tGroup.children)) {
+        tGroup.children.slice().forEach(ch => {
+          if (ch && ch._clpIsMaskNode) {
+            try { ch.remove(); } catch (e) {}
+          }
+        });
+      }
+
+      if (!lay._clpMaskUUID) {
+        tGroup.clipped = false;
+        return;
+      }
+
+      const maskLay = tl.layers.find(l => l && l.uuid === lay._clpMaskUUID);
+      const worldPaths = new Array();
+      collectBakedMaskPaths(maskLay, pos, worldPaths);
+
+      if (!worldPaths.length) {
+        tGroup.clipped = false;
+        return;
+      }
+
+      let unified = worldPaths[0];
+      for (let i = 1; i < worldPaths.length; i++) {
+        if (unified.unite) {
+          const merged = unified.unite(worldPaths[i], { insert: false });
+          if (merged) unified = merged;
         }
       }
-      const key = `${selectedClip.uuid}_${hideBorders}`;
-      if (borderBox.dataset.key !== key) {
-        borderBox.dataset.key = key;
-        borderBox.innerHTML = `
-          <div id="clp-border-row" style="display:flex;align-items:center;justify-content:space-between;font-size:13px;color:rgb(225,225,225);cursor:pointer;padding:2px 0;">
-            <span>Hide Clip Border</span>
-            <input type="checkbox" ${hideBorders ? "checked" : ""} readOnly style="width:18px;height:18px;accent-color:rgb(76,175,80);cursor:pointer;margin:0;"/>
-          </div>
-        `;
-        borderBox.querySelector("#clp-border-row").onclick = () => {
-          hideBorders = !hideBorders;
-          localStorage.setItem("clp_hide_clip_borders", String(hideBorders));
-          applyBorderVisibility(proj);
-          borderBox.dataset.key = "";
-        };
-      }
-    }, 200);
+
+      const invTarget = tGroup.globalMatrix.inverted();
+      unified.applyMatrix = true;
+      unified.transform(invTarget);
+      unified.clipMask = true;
+      unified._clpIsMaskNode = true;
+
+      tGroup.insertChild(0, unified);
+      tGroup.clipped = true;
+    });
   };
-  initClipTools();
+
+  window._clpApplyClipMasks = applyClipMasks;
+
+  if (window.Wick && Wick.View && Wick.View.Project && Wick.View.Project.prototype.render && !Wick.View.Project.prototype._clpCombinedHook) {
+    Wick.View.Project.prototype._clpCombinedHook = true;
+    const origProjRender = Wick.View.Project.prototype.render;
+    Wick.View.Project.prototype.render = function () {
+      const res = origProjRender.apply(this, arguments);
+      applyPerClipBorders();
+      applyClipMasks();
+      return res;
+    };
+  }
+
+  if (window._clpBorderInterval) clearInterval(window._clpBorderInterval);
+  window._clpBorderInterval = setInterval(() => {
+    applyPerClipBorders();
+    applyClipMasks();
+  }, 40);
+})();
