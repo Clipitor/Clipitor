@@ -231,20 +231,11 @@ window.project = window.wickEditor && window.wickEditor.project;
       const container = findInspectorContainer();
       if (!container) return;
 
-      // 1. Mount clipBox right above Name in Inspector Clip
-      const inputs = Array.from(container.querySelectorAll("input"));
-      const nameInput = inputs.find(inp => (inp.placeholder || "").toLowerCase().includes("name"));
-      if (nameInput) {
-        let nameRow = nameInput.parentElement;
-        while (nameRow && nameRow.parentElement && nameRow.parentElement !== container) {
-          nameRow = nameRow.parentElement;
-        }
-        if (nameRow && nameRow.parentElement === container) {
-          if (clipBox.parentElement !== container || clipBox.nextElementSibling !== nameRow) {
-            container.insertBefore(clipBox, nameRow);
-          }
-        }
-      }
+          // 1. Mount clipBox at the very top of Inspector Clip (above Toggle Frame Picker)
+    if (container.firstChild !== clipBox) {
+      container.insertBefore(clipBox, container.firstChild);
+    }
+
 
       // 2. Mount layerBox directly at the bottom of container (never inside Opacity's flex row!)
       if (layerBox.parentElement !== container || container.lastElementChild !== layerBox) {
@@ -258,7 +249,6 @@ window.project = window.wickEditor && window.wickEditor.project;
       const obj = sel[0];
       if (!obj) return null;
       if (obj.classname === "Layer") return obj;
-      if (obj.classname === "Frame" && obj.parent && obj.parent.classname === "Layer") return obj.parent;
       return null;
     };
 
@@ -329,6 +319,11 @@ window.project = window.wickEditor && window.wickEditor.project;
 
     let lastStateKey = "";
     let lastClipUuid = "";
+    if (p && p.playing) {
+      clipBox.classList.remove("is-visible");
+      layerBox.classList.remove("is-visible");
+      return;
+    }
 
     const refreshInspectorBoxes = (force) => {
       const p = getProject();
