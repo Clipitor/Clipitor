@@ -893,6 +893,193 @@ window.project = window.wickEditor && window.wickEditor.project;
     applyClipMasks();
   }, 40);
 })();
+  // === CLIPITOR — PART 5A: Frame Picker Helpers ===
+  const initFramePickerSection = () => {
+    let isExpanded = true;
+    let activeClip = null;
+    let lastLayerId = null;
+    let lastAnimType = null;
+
+    const getClipThumbs = (clip) => {
+      if (!clip || !clip.timeline || !clip.timeline.layers) return [];
+      const layers = clip.timeline.layers.filter(l => !l.hidden).slice().reverse();
+      const marks = {};
+      layers.forEach(l => (l.frames || []).forEach(f => {
+        marks[f.start] = f.name || "";
+      }));
+      const indices = Object.keys(marks).map(Number).sort((a, b) => a - b);
+      if (!indices.length) indices.push(1);
+
+      const origPos = clip.timeline.playheadPosition;
+      const results = [];
+      indices.forEach(idx => {
+        try {
+          clip.timeline.playheadPosition = idx;
+          if (clip.view && clip.view.render) clip.view.render();
+        } catch (e) {}
+
+        let svg = "", bounds = null;
+        layers.forEach(l => {
+          const f = l.getFrameAtPlayheadPosition(idx);
+          if (f && f.contentful && f.view && f.view.objectsLayer) {
+            const lay = f.view.objectsLayer;
+            svg += lay.exportSVG({ asString: true });
+            if (lay.strokeBounds && lay.strokeBounds.width > 0) {
+              bounds = bounds ? bounds.unite(lay.strokeBounds) : lay.strokeBounds.clone();
+            }
+          }
+        });
+        const pad = 6;
+        const vb = bounds
+          ? `${bounds.x - pad} ${bounds.y - pad} ${bounds.width + pad * 2} ${bounds.height + pad * 2}`
+          : "-50 -50 100 100";
+        const raw = `<svg version="1.1" xmlns="http://w3.org" viewBox="${vb}">${svg}</svg>`;
+        results.push({
+          index: idx,
+          label: marks[idx] ? `${idx} - ${marks[idx]}` : `${idx}`,
+          image: "data:image/svg+xml;base64," + window.btoa(unescape(encodeURIComponent(raw)))
+        });
+      });
+
+      try {
+        clip.timeline.playheadPosition = origPos;
+        if (clip.view && clip.view.render) clip.view.render();
+      } catch (e) {}
+
+      return results;
+    };
+
+    const applyPickedFrame = (proj, clip, frameIdx) => {
+      const tl = proj.activeTimeline || proj.timeline;
+      const fr = clip.parentFrame;
+      const lay = clip.parentLayer || (fr && fr.parent) || (tl && tl.activeLayer);
+      const pos = tl && tl.playheadPosition;
+      const idx = fr && fr.clips ? fr.clips.indexOf(clip) : 0;
+      let target = clip;
+
+      if (fr && fr.cut && pos && fr.start < pos && pos <= fr.end) {
+        fr.cut();
+        const rightFrame = lay && lay.frames && lay.frames.find(f => f.start === pos);
+        target = (rightFrame && rightFrame.clips && (rightFrame.clips[idx] || rightFrame.clips[0])) || clip;
+        if (proj.selection) {
+          proj.selection.clear();
+          proj.selection.select(target);
+        }
+      }
+      target.animationType = "single";
+      target.singleFrameNumber = frameIdx;
+      activeClip = target;
+      if (proj.view && proj.view.render) proj.view.render();
+    };
+    // === CLIPITOR — PART 5B: Persistent Frame Picker Section UI ===
+    const updateFramePickerSection = () => {
+      const proj = resolveProject();
+      if (!proj || proj.playing) return;
+
+      const tl = proj.activeTimeline || proj.timeline;
+      const curLayer = tl && tl.activeLayer;
+      const curFrame = tl && tl.activeFrame;
+      const sel = (proj.selection && proj.selection.getSelectedObjects && proj.selection.getSelectedObjects()) || [];
+      const selectedClip = sel.length === 1 && sel[0] && sel[0].classname === "Clip" ? sel[0] : null;
+
+      Array.from(document.querySelectorAll("button")).forEach(b => {
+        if (b.textContent && b.textContent.trim() === "Toggle Frame Picker") b.remove();
+      });
+
+      if (selectedClip) {
+        if (!activeClip || activeClip.uuid !== selectedClip.uuid) {
+          activeClip = selectedClip;
+          lastLayerId = curLayer && curLayer.uuid;
+          lastAnimType = selectedClip.animationType;
+          isExpanded = selectedClip.animationType === "single";
+        }
+      } else if (sel.length > 0 || (curLayer && lastLayerId && curLayer.uuid !== lastLayerId)) {
+        activeClip = null;
+        lastLayerId = null;
+      } else if (activeClip) {
+        const frameClips = (curFrame && curFrame.clips) || [];
+        if (frameClips.length > 0) {
+          const sameClip = frameClips.find(c => c.uuid === activeClip.uuid) || frameClips[0];
+          activeClip = sameClip;
+          if (proj.selection && sel.length === 0) {
+            proj.selection.select(sameClip);
+          }
+        } else {
+          activeClip = null;
+          lastLayerId = null;
+        }
+      }
+
+      const clip = activeClip;
+      if (!clip) return;
+
+      if (clip.animationType !== lastAnimType) {
+        lastAnimType = clip.animationType;
+        isExpanded = clip.animationType === "single";
+      }
+
+      const animLabel = Array.from(document.querySelectorAll("*")).find(el =>
+        el.children.length === 0 && el.textContent && el.textContent.trim() === "Animation Type"
+      );
+      if (!animLabel) return;
+
+      const animRow = animLabel.closest(".inspector-item") || animLabel.parentElement;
+      if (!animRow || !animRow.parentElement) return;
+
+      let section = document.getElementById("clp-frame-picker-section");
+      if (!section) {
+        section = document.createElement("div");
+        section.id = "clp-frame-picker-section";
+        section.style.cssText = "display:flex;flex-direction:column;margin:6px 0 8px 0;user-select:none;";
+        animRow.parentElement.insertBefore(section, animRow.nextSibling);
+      }
+
+      const isSingle = clip.animationType === "single";
+      const showList = isSingle && isExpanded;
+
+      const renderKey = `${clip.uuid}_${clip.animationType}_${clip.singleFrameNumber}_${showList}`;
+      if (section.dataset.renderKey === renderKey) return;
+      section.dataset.renderKey = renderKey;
+
+      section.innerHTML = "";
+
+      const header = document.createElement("div");
+      header.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:4px 2px 6px 2px;font-size:13px;font-weight:700;color:#e5e5e5;opacity:${isSingle ? "1" : "0.4"};cursor:${isSingle ? "pointer" : "not-allowed"};`;
+      header.innerHTML = `<span>Frame Picker</span><span style="font-size:13px;color:#bbb;">${showList ? "⌄" : "›"}</span>`;
+      header.onclick = () => {
+        if (!isSingle) return;
+        isExpanded = !isExpanded;
+        section.dataset.renderKey = "";
+        updateFramePickerSection();
+      };
+      section.appendChild(header);
+
+      if (!showList) return;
+
+      const listBox = document.createElement("div");
+      listBox.style.cssText = "display:flex;flex-direction:column;gap:6px;padding:6px;background:#2b2b2b;border:1px solid #3d3d3d;border-radius:4px;max-height:220px;overflow-y:auto;";
+
+      const thumbs = getClipThumbs(clip);
+      thumbs.forEach(t => {
+        const active = Number(clip.singleFrameNumber) === Number(t.index);
+        const item = document.createElement("div");
+        item.style.cssText = `display:flex;align-items:center;gap:8px;padding:4px 6px;background:#3a3a3a;border-radius:3px;cursor:pointer;border:2px solid ${active ? "#1e90ff" : "transparent"};`;
+        item.innerHTML = `<img src="${t.image}" alt="" style="width:42px;height:42px;object-fit:contain;background:#4a4a4a;border-radius:2px;flex-shrink:0;"/><span style="font-size:12.5px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.label}</span>`;
+        item.onclick = () => {
+          applyPickedFrame(proj, clip, t.index);
+          section.dataset.renderKey = "";
+          updateFramePickerSection();
+        };
+        listBox.appendChild(item);
+      });
+
+      section.appendChild(listBox);
+    };
+
+    setInterval(updateFramePickerSection, 250);
+  };
+  initFramePickerSection();
+
   // === CLIPITOR — PART 6A: Plugin Storage & .wickobj / .js Extractor ===
   const startPluginManager = () => {
     const STORAGE_KEY = "clp_saved_plugins_v1";
