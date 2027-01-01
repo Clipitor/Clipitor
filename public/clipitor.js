@@ -109,7 +109,7 @@ window.project = window.wickEditor && window.wickEditor.project;
       } catch (e) {}
     }, 55);
   };
-  // === CLIPITOR — PART 2: Clip & Layer Inspector Tools (Split Frame, Hide Border, Parenting, Masking) ===
+    // === CLIPITOR — PART 2: Hide Clip Border, Layer Parenting & Clip Masking ===
   const initInspectorTools = () => {
     let hideBorders = localStorage.getItem("clp_hide_clip_borders") === "true";
     const parentMap = {};
@@ -178,7 +178,7 @@ window.project = window.wickEditor && window.wickEditor.project;
       const inspectorBody = document.querySelector(".inspector-body") || document.querySelector(".inspector-content");
       if (!inspectorBody) return;
 
-      // 1. Clip Tools (Split Frame + Hide Clip Border)
+      // 1. Hide Clip Border checkbox (sits right under Frame Picker)
       const existingClipBox = document.getElementById("clp-clip-box");
       if (selected && selected.classname === "Clip") {
         let clipBox = existingClipBox;
@@ -186,28 +186,23 @@ window.project = window.wickEditor && window.wickEditor.project;
           clipBox = document.createElement("div");
           clipBox.id = "clp-clip-box";
           clipBox.className = "inspector-item";
-          clipBox.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-bottom:6px;";
-          inspectorBody.insertBefore(clipBox, inspectorBody.firstChild);
+          clipBox.style.cssText = "display:flex;flex-direction:column;margin:4px 0 6px 0;";
+          const fp = inspectorBody.querySelector(".wick-frame-picker-container") || inspectorBody.querySelector(".wick-frame-picker-switch");
+          if (fp && fp.parentElement === inspectorBody) {
+            inspectorBody.insertBefore(clipBox, fp.nextSibling);
+          } else {
+            inspectorBody.appendChild(clipBox);
+          }
         }
         const clipKey = `${selected.uuid}_${hideBorders}`;
         if (clipBox.dataset.key !== clipKey) {
           clipBox.dataset.key = clipKey;
           clipBox.innerHTML = `
-            <button type="button" id="clp-btn-split-frame" style="width:100%;height:28px;background:rgb(30,144,255);color:#fff;border:none;border-radius:3px;font-size:12.5px;font-weight:700;cursor:pointer;">Split Frame</button>
             <div id="clp-border-row" style="display:flex;align-items:center;justify-content:space-between;font-size:13px;color:rgb(225,225,225);cursor:pointer;padding:2px 0;">
               <span>Hide Clip Border</span>
               <input type="checkbox" ${hideBorders ? "checked" : ""} readOnly style="width:18px;height:18px;accent-color:rgb(76,175,80);cursor:pointer;margin:0;"/>
             </div>
           `;
-          clipBox.querySelector("#clp-btn-split-frame").onclick = () => {
-            const tl = proj.activeTimeline || proj.timeline;
-            const fr = selected.parentFrame;
-            const pos = tl && tl.playheadPosition;
-            if (fr && fr.cut && pos && fr.start < pos && pos <= fr.end) {
-              fr.cut();
-              if (proj.view && proj.view.render) proj.view.render();
-            }
-          };
           clipBox.querySelector("#clp-border-row").onclick = () => {
             hideBorders = !hideBorders;
             localStorage.setItem("clp_hide_clip_borders", String(hideBorders));
@@ -219,7 +214,7 @@ window.project = window.wickEditor && window.wickEditor.project;
         existingClipBox.remove();
       }
 
-      // 2. Layer Tools (Parent Layer + Mask Layer)
+      // 2. Layer Parenting & Masking controls
       const existingLayerBox = document.getElementById("clp-layer-box");
       if (selected && selected.classname === "Layer") {
         let layerBox = existingLayerBox;
