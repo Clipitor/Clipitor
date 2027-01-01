@@ -319,11 +319,7 @@ window.project = window.wickEditor && window.wickEditor.project;
 
     let lastStateKey = "";
     let lastClipUuid = "";
-    if (p && p.playing) {
-      clipBox.classList.remove("is-visible");
-      layerBox.classList.remove("is-visible");
-      return;
-    }
+  
 
         const refreshInspectorBoxes = (force) => {
       const p = getProject();
