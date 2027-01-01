@@ -915,7 +915,6 @@ window.project = window.wickEditor && window.wickEditor.project;
       }
     };
 
-    // Auto-run enabled plugins on startup
     loadPlugins().forEach(pl => {
       if (pl.enabled !== false && pl.code) runPluginCode(pl.name, pl.code);
     });
@@ -964,7 +963,6 @@ window.project = window.wickEditor && window.wickEditor.project;
     };
 
     const mountBuiltinLibraryTab = () => {
-      // Find the "Clips" and "Sounds" tab buttons inside Builtin Library (Beta)
       const allEls = Array.from(document.querySelectorAll("*"));
       const clipsTab = allEls.find(el =>
         el.children.length === 0 && el.textContent && el.textContent.trim() === "Clips" &&
@@ -977,61 +975,63 @@ window.project = window.wickEditor && window.wickEditor.project;
       const gridContainer = tabBar.nextElementSibling;
       if (!gridContainer) return;
 
-      // Clone tab styling from "Sounds" so "Plugins" matches natively
+      // Match exact tab spacing & class from "Sounds"
       const pluginsTab = soundsTab.cloneNode(true);
       pluginsTab.id = "clp-builtin-plugins-tab";
       pluginsTab.textContent = "Plugins";
       pluginsTab.style.cursor = "pointer";
-      pluginsTab.style.marginLeft = "18px";
+      pluginsTab.style.marginLeft = "0px";
       tabBar.appendChild(pluginsTab);
 
-      // Build native-looking grid container for Plugins
       const pluginsGrid = document.createElement("div");
       pluginsGrid.id = "clp-builtin-plugins-grid";
-      pluginsGrid.style.cssText = "display:none;flex-direction:column;gap:12px;padding:8px 2px;max-height:310px;overflow-y:auto;color:#fff;";
+      pluginsGrid.style.cssText = "display:none;grid-template-columns:repeat(3,1fr);gap:14px;padding-top:4px;max-height:310px;overflow-y:auto;";
       gridContainer.parentElement.insertBefore(pluginsGrid, gridContainer.nextSibling);
 
       const renderPluginsGrid = () => {
         const plugins = loadPlugins();
         pluginsGrid.innerHTML = "";
 
-        const headerBar = document.createElement("div");
-        headerBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:#262626;padding:8px 12px;border-radius:4px;";
-        headerBar.innerHTML = `<span style="font-size:13px;color:#ddd;">Import <b>.js</b> or <b>.wickobj</b> addons to auto-inject without pressing Play</span>
-          <button type="button" id="clp-builtin-import-btn" style="background:#f59e0b;color:#111;font-weight:700;border:none;border-radius:3px;padding:6px 12px;font-size:13px;cursor:pointer;">+ Import Plugin</button>`;
-        headerBar.querySelector("#clp-builtin-import-btn").onclick = () => fileInput.click();
-        pluginsGrid.appendChild(headerBar);
+        // Card 1: Native-style "+ Import Plugin" card matching Button / VCam cards
+        const importCard = document.createElement("div");
+        importCard.style.cssText = "display:flex;flex-direction:column;gap:5px;";
+        importCard.innerHTML = `
+          <div style="font-size:12.5px;color:#e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Import Addon</div>
+          <div style="width:100%;height:74px;background:#ffffff;border-radius:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#222;cursor:pointer;">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            <span style="font-size:11px;font-weight:700;margin-top:2px;">.js / .wickobj</span>
+          </div>
+          <button type="button" style="width:100%;height:26px;background:#ff9900;color:#fff;font-weight:600;border:none;border-radius:2px;font-size:12.5px;cursor:pointer;">Import Plugin</button>
+        `;
+        importCard.querySelector("div:nth-child(2)").onclick = () => fileInput.click();
+        importCard.querySelector("button").onclick = () => fileInput.click();
+        pluginsGrid.appendChild(importCard);
 
-        const cardsWrap = document.createElement("div");
-        cardsWrap.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:12px;";
-        pluginsGrid.appendChild(cardsWrap);
-
-        if (!plugins.length) {
-          const empty = document.createElement("div");
-          empty.style.cssText = "grid-column:1 / -1;text-align:center;color:#999;padding:28px 10px;font-size:13.5px;";
-          empty.textContent = 'No plugins installed yet. Click "+ Import Plugin" to load a .js or .wickobj file.';
-          cardsWrap.appendChild(empty);
-          return;
-        }
-
+        // Installed plugin cards matching the exact same layout
         plugins.forEach((pl, idx) => {
           const card = document.createElement("div");
-          card.style.cssText = "background:#2a2a2a;border-radius:4px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;border:1px solid #3c3c3c;";
+          card.style.cssText = "display:flex;flex-direction:column;gap:5px;";
           card.innerHTML = `
-            <div style="font-weight:700;font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${pl.name}">${pl.name}</div>
-            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#ccc;cursor:pointer;">
-              <input type="checkbox" ${pl.enabled !== false ? "checked" : ""} style="accent-color:#4caf50;cursor:pointer;"/>
-              Auto-inject on load
-            </label>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="clp-pl-run" style="flex:1;background:#f59e0b;color:#111;font-weight:700;border:none;border-radius:2px;padding:5px 0;font-size:12.5px;cursor:pointer;">Inject Now</button>
-              <button type="button" class="clp-pl-del" style="background:#d9534f;color:#fff;font-weight:700;border:none;border-radius:2px;padding:5px 8px;font-size:12.5px;cursor:pointer;">×</button>
+            <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:#e5e5e5;">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px;" title="${pl.name}">${pl.name}</span>
+              <span class="clp-pl-del" title="Remove plugin" style="color:#ff6b6b;font-weight:700;cursor:pointer;padding:0 3px;">×</span>
             </div>
+            <div style="width:100%;height:74px;background:#ffffff;border-radius:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#222;position:relative;">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
+              </svg>
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#333;margin-top:4px;cursor:pointer;">
+                <input type="checkbox" ${pl.enabled !== false ? "checked" : ""} style="accent-color:#4caf50;margin:0;cursor:pointer;"/>
+                Auto-Load
+              </label>
+            </div>
+            <button type="button" class="clp-pl-run" style="width:100%;height:26px;background:#ff9900;color:#fff;font-weight:600;border:none;border-radius:2px;font-size:12.5px;cursor:pointer;">Inject Now</button>
           `;
-          const chk = card.querySelector("input");
-          chk.onchange = () => {
+          card.querySelector("input").onchange = (ev) => {
             const all = loadPlugins();
-            all[idx].enabled = chk.checked;
+            all[idx].enabled = ev.target.checked;
             savePlugins(all);
           };
           card.querySelector(".clp-pl-run").onclick = () => runPluginCode(pl.name, pl.code);
@@ -1041,7 +1041,7 @@ window.project = window.wickEditor && window.wickEditor.project;
             savePlugins(all);
             renderPluginsGrid();
           };
-          cardsWrap.appendChild(card);
+          pluginsGrid.appendChild(card);
         });
       };
 
@@ -1050,9 +1050,11 @@ window.project = window.wickEditor && window.wickEditor.project;
       const setPluginsActive = (active) => {
         if (active) {
           gridContainer.style.display = "none";
-          pluginsGrid.style.display = "flex";
-          pluginsTab.style.borderBottom = "2px solid #f59e0b";
-          pluginsTab.style.color = "#fff";
+          pluginsGrid.style.display = "grid";
+          pluginsTab.className = clipsTab.className;
+          soundsTab.className = soundsTab.className.replace(/active|selected/gi, "").trim();
+          clipsTab.className = clipsTab.className.replace(/active|selected/gi, "").trim();
+          pluginsTab.style.borderBottom = "2px solid #ff9900";
           clipsTab.style.borderBottom = "none";
           soundsTab.style.borderBottom = "none";
           renderPluginsGrid();
@@ -1060,7 +1062,6 @@ window.project = window.wickEditor && window.wickEditor.project;
           pluginsGrid.style.display = "none";
           gridContainer.style.display = "";
           pluginsTab.style.borderBottom = "none";
-          pluginsTab.style.color = "";
         }
       };
 
