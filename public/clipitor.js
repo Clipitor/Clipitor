@@ -893,7 +893,7 @@ window.project = window.wickEditor && window.wickEditor.project;
     applyClipMasks();
   }, 40);
 })();
-  // === CLIPITOR — PART 6A: Plugin Storage & .wickobj / .js Extractor ===
+    // === CLIPITOR — PART 6A: Plugin Storage & .wickobj / .js Extractor ===
   const startPluginManager = () => {
     const STORAGE_KEY = "clp_saved_plugins_v1";
     const loadPlugins = () => {
@@ -925,6 +925,22 @@ window.project = window.wickEditor && window.wickEditor.project;
     document.body.appendChild(fileInput);
 
     const extractWickobjFallback = async (file) => {
+      const parseWickobjJson = (text) => {
+        const data = JSON.parse(text);
+        const scripts = (data.object && data.object.scripts) || data.scripts || [];
+        const joined = scripts.map(s => s.src || s.code || "").join("\n\n");
+        if (joined.trim()) return joined;
+        const match = JSON.stringify(data).match(/"src"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        if (match) return JSON.parse('"' + match[1] + '"');
+        return "";
+      };
+
+      const rawText = await file.text();
+      if (rawText.trim().startsWith("{")) {
+        const code = parseWickobjJson(rawText);
+        if (code.trim()) return code;
+      }
+
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
       const ZipLib = window.JSZip || (window.Wick && window.Wick.JSZip);
@@ -932,10 +948,8 @@ window.project = window.wickEditor && window.wickEditor.project;
         const zip = await ZipLib.loadAsync(buf);
         const jsonEntry = zip.file("wickobj.json") || Object.values(zip.files).find(f => f.name.endsWith(".json"));
         if (jsonEntry) {
-          const data = JSON.parse(await jsonEntry.async("string"));
-          const scripts = (data.object && data.object.scripts) || data.scripts || [];
-          const joined = scripts.map(s => s.src || s.code || "").join("\n\n");
-          if (joined.trim()) return joined;
+          const code = parseWickobjJson(await jsonEntry.async("string"));
+          if (code.trim()) return code;
         }
       }
       if (typeof DecompressionStream !== "undefined") {
@@ -960,10 +974,8 @@ window.project = window.wickEditor && window.wickEditor.project;
                 text = await new Response(ds.readable).text();
               }
               if (text) {
-                const data = JSON.parse(text);
-                const scripts = (data.object && data.object.scripts) || data.scripts || [];
-                const joined = scripts.map(s => s.src || s.code || "").join("\n\n");
-                if (joined.trim()) return joined;
+                const code = parseWickobjJson(text);
+                if (code.trim()) return code;
               }
             }
             p = dataStart + compSize;
