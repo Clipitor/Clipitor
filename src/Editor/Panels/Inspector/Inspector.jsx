@@ -813,10 +813,20 @@ class Inspector extends Component {
   /**
    * Renders the inspector view for all properties of a clip selection.
    */
-  renderClip = () => {
-   
-    return ( this.renderGroupContent() );
+    renderClip = () => {
+    return (
+      <div className="inspector-content">
+        <InspectorFramePicker
+          project={this.props.project}
+          isSingleFrame={this.getSelectionAttribute("animationType") === "single"}
+          getActive={() => this.getSelectionAttribute("singleFrameNumber")}
+          onChange={(val) => this.setSelectionAttribute("singleFrameNumber", val)}
+        />
+        {this.renderGroupContent()}
+      </div>
+    );
   }
+
 
   /**
    * Renders the inspector view for all properties of a button selection.
