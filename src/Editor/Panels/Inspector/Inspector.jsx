@@ -36,8 +36,9 @@ import InspectorImagePreview from './InspectorPreview/InspectorPreviewTypes/Insp
 import InspectorSoundPreview from './InspectorPreview/InspectorPreviewTypes/InspectorSoundPreview';
 import InspectorScriptWindow from './InspectorScriptWindow/InspectorScriptWindow';
 import InspectorCheckbox from './InspectorRow/InspectorRowTypes/InspectorCheckbox';
-
+import InspectorFramePicker from "./InspectorFramePicker/InspectorFramePicker";
 import { Console, Hook, Unhook } from 'console-feed';
+
 // import { useEffect, useState } from 'react';
 
 window.EditorGradientColorSwapState = false;
