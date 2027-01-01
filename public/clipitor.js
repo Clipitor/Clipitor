@@ -109,121 +109,163 @@ window.project = window.wickEditor && window.wickEditor.project;
       } catch (e) {}
     }, 55);
   };
-// === CLIPITOR — Clip Inspector & Layer Inspector UI 
-  const svgThumbCache = new Map();
+  // === CLIPITOR — PART 2: Clip & Layer Inspector Tools (Split Frame, Hide Border, Parenting, Masking) ===
+  const initInspectorTools = () => {
+    let hideBorders = localStorage.getItem("clp_hide_clip_borders") === "true";
+    const parentMap = {};
+    const maskMap = {};
 
-  const getClipFrameSVGs = (clip) => {
-    if (!clip || !clip.timeline || !clip.timeline.layers) return new Array();
-    const cacheKey = clip.uuid + "_" + (clip.timeline.length || 1) + "_" + clip.timeline.layers.length;
-    if (svgThumbCache.has(cacheKey)) return svgThumbCache.get(cacheKey);
+    const applyBorderVisibility = (proj) => {
+      if (!proj || !proj.activeTimeline || !proj.activeTimeline.layers) return;
+      proj.activeTimeline.layers.forEach(l => {
+        const f = l.activeFrame;
+        if (!f || !f.clips) return;
+        f.clips.forEach(c => {
+          if (c.view && c.view.group && c.view.group.children) {
+            c.view.group.children.forEach(ch => {
+              if (ch && ch.strokeColor && ch.dashArray && ch.dashArray.length > 0) {
+                ch.visible = !hideBorders;
+              }
+            });
+          }
+        });
+      });
+    };
 
-    try {
-      const origP = clip.timeline.playheadPosition;
-      for (let fi = 1; fi <= (clip.timeline.length || 1); fi++) {
-        clip.timeline.playheadPosition = fi;
-        if (clip.view && clip.view.render) clip.view.render();
-      }
-      clip.timeline.playheadPosition = origP;
-      if (clip.view && clip.view.render) clip.view.render();
-    } catch (e) {}
+    setInterval(() => {
+      const proj = window.project || (window.Wick && window.Wick.ObjectCache && window.Wick.ObjectCache.getAllObjects().find(o => o && o.classname === "Project"));
+      if (!proj || !proj.activeTimeline || !proj.activeTimeline.layers) return;
 
-    const layers = clip.timeline.layers.filter(l => !l.hidden).reverse();
-    const marks = new Array();
-    layers.forEach(l => (l.frames || new Array()).forEach(f => { marks[f.start] = true; marks[f.end + 1] = true; }));
-    marks.pop();
-    const ns = ["http:/", "/www.w3.org", "/2000/svg"].join("");
-    const out = new Array();
-    marks.forEach((ok, idx) => {
-      if (!ok) return;
-      let svg = "";
-      let bounds = null;
-      layers.forEach(l => {
-        const f = l.getFrameAtPlayheadPosition(idx);
-        if (f && f.contentful && f.view && f.view.objectsLayer) {
-          const lay = f.view.objectsLayer;
-          svg += lay.exportSVG({ asString: true });
-          if (lay.strokeBounds && lay.strokeBounds.width > 0) {
-            bounds = bounds ? bounds.unite(lay.strokeBounds) : lay.strokeBounds.clone();
+      applyBorderVisibility(proj);
+
+      // Sync Layer Parenting & Masking
+      const layers = proj.activeTimeline.layers;
+      layers.forEach(layer => {
+        const parentUuid = parentMap[layer.uuid];
+        const isMask = Boolean(maskMap[layer.uuid]);
+        const frame = layer.activeFrame;
+        if (!frame || !frame.clips) return;
+
+        if (parentUuid) {
+          const pLayer = layers.find(l => l.uuid === parentUuid);
+          const pClip = pLayer && pLayer.activeFrame && pLayer.activeFrame.clips && pLayer.activeFrame.clips[0];
+          if (pClip) {
+            frame.clips.forEach(c => {
+              if (!c._clpBaseOffset) {
+                c._clpBaseOffset = {
+                  x: c.x - pClip.x,
+                  y: c.y - pClip.y,
+                  rot: (c.rotation || 0) - (pClip.rotation || 0)
+                };
+              }
+              const rad = ((pClip.rotation || 0) - (pClip._clpInitRot || 0)) * (Math.PI / 180);
+              const ox = c._clpBaseOffset.x;
+              const oy = c._clpBaseOffset.y;
+              c.x = pClip.x + (ox * Math.cos(rad) - oy * Math.sin(rad));
+              c.y = pClip.y + (ox * Math.sin(rad) + oy * Math.cos(rad));
+              c.rotation = (pClip.rotation || 0) + c._clpBaseOffset.rot;
+            });
           }
         }
+        if (isMask && frame.view && frame.view.objectsLayer) {
+          frame.view.objectsLayer.opacity = proj.playing ? 0 : 0.35;
+        }
       });
-      const pad = 4;
-      const vb = bounds
-        ? (bounds.x - pad) + " " + (bounds.y - pad) + " " + (bounds.width + pad * 2) + " " + (bounds.height + pad * 2)
-        : "-50 -50 100 100";
-      const raw = '<svg version="1.1" xmlns="' + ns + '" viewBox="' + vb + '">' + svg + '</svg>';
-      out.push({ image: "data:image/svg+xml;base64," + window.btoa(unescape(encodeURIComponent(raw))), index: idx });
-    });
-    svgThumbCache.set(cacheKey, out);
-    return out;
+
+      if (proj.playing) return;
+      const sel = (proj.selection && proj.selection.getSelectedObjects && proj.selection.getSelectedObjects()) || [];
+      const selected = sel.length === 1 ? sel[0] : null;
+      const inspectorBody = document.querySelector(".inspector-body") || document.querySelector(".inspector-content");
+      if (!inspectorBody) return;
+
+      // 1. Clip Tools (Split Frame + Hide Clip Border)
+      const existingClipBox = document.getElementById("clp-clip-box");
+      if (selected && selected.classname === "Clip") {
+        let clipBox = existingClipBox;
+        if (!clipBox) {
+          clipBox = document.createElement("div");
+          clipBox.id = "clp-clip-box";
+          clipBox.className = "inspector-item";
+          clipBox.style.cssText = "display:flex;flex-direction:column;gap:6px;margin-bottom:6px;";
+          inspectorBody.insertBefore(clipBox, inspectorBody.firstChild);
+        }
+        const clipKey = `${selected.uuid}_${hideBorders}`;
+        if (clipBox.dataset.key !== clipKey) {
+          clipBox.dataset.key = clipKey;
+          clipBox.innerHTML = `
+            <button type="button" id="clp-btn-split-frame" style="width:100%;height:28px;background:rgb(30,144,255);color:#fff;border:none;border-radius:3px;font-size:12.5px;font-weight:700;cursor:pointer;">Split Frame</button>
+            <div id="clp-border-row" style="display:flex;align-items:center;justify-content:space-between;font-size:13px;color:rgb(225,225,225);cursor:pointer;padding:2px 0;">
+              <span>Hide Clip Border</span>
+              <input type="checkbox" ${hideBorders ? "checked" : ""} readOnly style="width:18px;height:18px;accent-color:rgb(76,175,80);cursor:pointer;margin:0;"/>
+            </div>
+          `;
+          clipBox.querySelector("#clp-btn-split-frame").onclick = () => {
+            const tl = proj.activeTimeline || proj.timeline;
+            const fr = selected.parentFrame;
+            const pos = tl && tl.playheadPosition;
+            if (fr && fr.cut && pos && fr.start < pos && pos <= fr.end) {
+              fr.cut();
+              if (proj.view && proj.view.render) proj.view.render();
+            }
+          };
+          clipBox.querySelector("#clp-border-row").onclick = () => {
+            hideBorders = !hideBorders;
+            localStorage.setItem("clp_hide_clip_borders", String(hideBorders));
+            applyBorderVisibility(proj);
+            clipBox.dataset.key = "";
+          };
+        }
+      } else if (existingClipBox) {
+        existingClipBox.remove();
+      }
+
+      // 2. Layer Tools (Parent Layer + Mask Layer)
+      const existingLayerBox = document.getElementById("clp-layer-box");
+      if (selected && selected.classname === "Layer") {
+        let layerBox = existingLayerBox;
+        if (!layerBox) {
+          layerBox = document.createElement("div");
+          layerBox.id = "clp-layer-box";
+          layerBox.className = "inspector-item";
+          layerBox.style.cssText = "display:flex;flex-direction:column;gap:8px;padding-top:8px;margin-top:6px;border-top:2px solid rgb(25,25,25);color:rgb(225,225,225);font-size:13px;";
+          inspectorBody.appendChild(layerBox);
+        }
+        const layerKey = `${selected.uuid}_${parentMap[selected.uuid] || ""}_${Boolean(maskMap[selected.uuid])}_${layers.length}`;
+        if (layerBox.dataset.key !== layerKey) {
+          layerBox.dataset.key = layerKey;
+          const options = [`<option value="">None</option>`]
+            .concat(layers.filter(l => l.uuid !== selected.uuid).map(l =>
+              `<option value="${l.uuid}" ${parentMap[selected.uuid] === l.uuid ? "selected" : ""}>${l.name || "Layer"}</option>`
+            )).join("");
+          layerBox.innerHTML = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span>Parent Layer</span>
+              <select id="clp-parent-sel" style="flex:1;height:26px;background:#fff;color:#333;border:none;border-radius:2px;padding:0 6px;">${options}</select>
+            </div>
+            <label style="display:flex;align-items:center;justify-content:space-between;cursor:pointer;">
+              <span>Mask Layer</span>
+              <input id="clp-mask-chk" type="checkbox" ${maskMap[selected.uuid] ? "checked" : ""} style="width:18px;height:18px;accent-color:rgb(76,175,80);cursor:pointer;margin:0;"/>
+            </label>
+          `;
+          layerBox.querySelector("#clp-parent-sel").onchange = (e) => {
+            parentMap[selected.uuid] = e.target.value || null;
+            if (selected.activeFrame && selected.activeFrame.clips) {
+              selected.activeFrame.clips.forEach(c => { delete c._clpBaseOffset; });
+            }
+            layerBox.dataset.key = "";
+          };
+          layerBox.querySelector("#clp-mask-chk").onchange = (e) => {
+            maskMap[selected.uuid] = e.target.checked;
+            layerBox.dataset.key = "";
+          };
+        }
+      } else if (existingLayerBox) {
+        existingLayerBox.remove();
+      }
+    }, 150);
   };
+  initInspectorTools();
 
-  const getSelectedObjects = () => {
-    const p = getProject();
-    return (p && p.selection && p.selection.getSelectedObjects && p.selection.getSelectedObjects()) || new Array();
-  };
-
-  const resolveClipLayer = (clip, tl) => {
-    if (!clip) return null;
-    const layers = (tl && tl.layers) || new Array();
-    return clip.parentLayer
-      || (clip.parentFrame && clip.parentFrame.parent)
-      || (clip.parent && clip.parent.parent)
-      || layers.find(l => l && Array.isArray(l.frames) && l.frames.some(f => Array.isArray(f.clips) && f.clips.includes(clip)))
-      || (tl && tl.activeLayer)
-      || null;
-  };
-
-  const startFramePickerUI = () => {
-    document.querySelectorAll("#clp-clip-box, #clp-layer-box, #clp-m1-css").forEach(n => n.remove());
-    if (window._clpInspObserver) {
-      try { window._clpInspObserver.disconnect(); } catch (e) {}
-    }
-
-    const css = document.createElement("style");
-    css.id = "clp-m1-css";
-    css.textContent = [
-      "#clp-clip-box{border-bottom:2px solid rgb(25,25,25);flex-direction:column;align-items:center;padding:6px 10px 8px 10px;display:none;width:100%;box-sizing:border-box;font-family:'Nunito Sans',sans-serif;user-select:none;}",
-      "#clp-clip-box.is-visible{display:flex!important;}",
-      "#clp-layer-box{border-top:2px solid rgb(25,25,25);flex-direction:column;align-items:center;padding:8px 10px;margin-top:4px;display:none;width:100%;box-sizing:border-box;font-family:'Nunito Sans',sans-serif;user-select:none;}",
-      "#clp-layer-box.is-visible{display:flex!important;}",
-      "#clp-clip-box .wick-frame-picker-switch{width:100%;height:24px;background-color:rgb(76,175,80);color:rgb(255,255,255);border:none;border-radius:3px;font-size:12px;font-weight:700;cursor:pointer;}",
-      "#clp-clip-box .wick-frame-picker-switch:hover{filter:brightness(1.06);}",
-      "#clp-clip-box .clp-split-btn{width:100%;height:28px;margin-top:6px;background-color:rgb(30,144,255);color:rgb(255,255,255);border:none;border-radius:3px;font-size:12.5px;font-weight:700;cursor:pointer;}",
-      "#clp-clip-box .clp-split-btn:hover{filter:brightness(1.06);}",
-      "#clp-clip-box .wick-frame-picker-container{width:100%;max-height:185px;overflow-y:auto;position:relative;display:none;flex-direction:column;margin-top:4px;background-color:rgb(43,43,43);border:1px solid rgb(58,58,58);border-radius:3px;padding:2px;box-sizing:border-box;}",
-      "#clp-clip-box .wick-frame-picker-container.is-open{display:flex!important;}",
-      "#clp-clip-box .wick-frame-picker-disabled{text-align:center;color:rgb(255,255,255);background-color:rgba(48,48,48,0.5);justify-content:center;align-items:center;display:flex;padding:8px;font-size:12px;}",
-      "#clp-clip-box .frameButton{width:100%;background-color:rgba(0,0,0,0);flex-direction:row;justify-content:flex-start;align-items:center;display:flex;padding:2px 4px;border-radius:2px;box-sizing:border-box;cursor:pointer;}",
-      "#clp-clip-box .frameButton:hover{background-color:rgba(255,255,255,0.06);}",
-      "#clp-clip-box .frameButton-active{background-color:rgb(59,83,107);}",
-      "#clp-clip-box .frameButton-active:hover{background-color:rgb(68,95,122);}",
-      "#clp-clip-box .frameButton > *{margin:2px;pointer-events:none;}",
-      "#clp-clip-box .frameButton-image{background-color:rgb(72,72,72);justify-content:center;align-items:center;width:36px;height:36px;min-width:36px;display:flex;border-radius:2px;}",
-      "#clp-clip-box .frameButton-image > *{width:100%;max-height:100%;object-fit:contain;}",
-      "#clp-clip-box .frameButton-text{margin-left:8px;font-size:13px;font-weight:700;color:rgb(230,230,230);}",
-      ".clp-field-row:first-child{margin-top:0px;}",
-      ".clp-field-lbl{font-size:13px;font-weight:400;color:rgb(225,225,225);white-space:nowrap;}",
-      ".clp-field-sel{flex:1;min-width:0;height:26px;background-color:#FFFFFF;color:#333333;border:none;border-radius:2px;padding:0 26px 0 8px;font-family:'Nunito Sans',sans-serif;font-size:13.5px;font-weight:400;outline:none;cursor:pointer;appearance:none;-webkit-appearance:none;background-image:linear-gradient(to bottom,#CCCCCC,#CCCCCC),url(\"data:image/svg+xml;utf8,<svg xmlns='http://w3.org' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>\");background-repeat:no-repeat,no-repeat;background-position:right 24px center,right 7px center;background-size:1px 16px,12px 12px;}",
-      "#clp-border-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:7px;padding:3px 0;cursor:pointer;touch-action:manipulation;}",
-      "#clp-border-lbl{font-size:13.5px;font-weight:600;color:rgb(225,225,225);white-space:nowrap;}",
-      "#clp-chk-clipborder{width:20px;height:20px;min-width:20px;min-height:20px;accent-color:rgb(76,175,80);cursor:pointer;flex:none;margin:0;}"
-    ].join("\n");
-    document.head.appendChild(css);
-
-    const clipBox = document.createElement("div");
-    clipBox.id = "clp-clip-box";
-    clipBox.className = "inspector-item";
-    clipBox.innerHTML = '<button type="button" class="wick-button wick-frame-picker-switch" id="clp-btn-fp-toggle">Toggle Frame Picker</button>'
-      + '<div class="wick-frame-picker-button-container' + (st.fpOpen ? " is-open" : "") + '" id="clp-fp-drawer"></div>'
-      + '<button type="button" class="wick-button clp-split-btn" id="clp-btn-split-frame">Split Frame</button>'
-      + '<div id="clp-border-row"><span id="clp-border-lbl">Hide Clip Border</span><input type="checkbox" id="clp-chk-clipborder"/></div>';
-
-    const layerBox = document.createElement("div");
-    layerBox.id = "clp-layer-box";
-    layerBox.className = "inspector-item";
-    layerBox.innerHTML = '<div class="clp-field-row"><span class="clp-field-lbl">Parent Layer</span><select class="clp-field-sel" id="clp-parent-sel"><option value="">None</option></select></div>'
-      + '<div class="clp-field-row"><span class="clp-field-lbl">Mask Layer</span><select class="clp-field-sel" id="clp-mask-sel"><option value="">None</option></select></div>';
 // === CLIPITOR — Split Frame, Layer Inspector, Clip Inspector Features
     const fpToggleBtn = clipBox.querySelector("#clp-btn-fp-toggle");
     const fpDrawer = clipBox.querySelector("#clp-fp-drawer");
