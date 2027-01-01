@@ -893,10 +893,8 @@ window.project = window.wickEditor && window.wickEditor.project;
     applyClipMasks();
   }, 40);
 })();
-  // === CLIPITOR — PART 6: Asset Library "Plugins" Manager (.js & .wickobj) ===
+  // === CLIPITOR — PART 6: Builtin Library "Plugins" Tab (.js & .wickobj) ===
   const startPluginManager = () => {
-    if (document.getElementById("clp-plugin-drawer")) return;
-
     const STORAGE_KEY = "clp_saved_plugins_v1";
     const loadPlugins = () => {
       try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch (e) { return []; }
@@ -917,63 +915,18 @@ window.project = window.wickEditor && window.wickEditor.project;
       }
     };
 
-    // Auto-run enabled saved plugins on startup
+    // Auto-run enabled plugins on startup
     loadPlugins().forEach(pl => {
       if (pl.enabled !== false && pl.code) runPluginCode(pl.name, pl.code);
     });
-
-    const drawer = document.createElement("div");
-    drawer.id = "clp-plugin-drawer";
-    drawer.style.cssText = "display:none;flex-direction:column;gap:6px;padding:8px;background:#232323;border-top:1px solid #141414;border-bottom:1px solid #141414;font-family:'Nunito Sans',sans-serif;font-size:12.5px;color:#eee;";
 
     const fileInput = document.createElement("input");
     fileInput.type = "file";
     fileInput.accept = ".js,.wickobj,.txt";
     fileInput.style.display = "none";
+    document.body.appendChild(fileInput);
 
-    const topRow = document.createElement("div");
-    topRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;";
-    topRow.innerHTML = `<span style="font-weight:700;color:#fff;">Installed Plugins</span>
-      <button type="button" id="clp-pl-import" style="background:#4caf50;color:#fff;border:none;border-radius:3px;padding:3px 8px;font-size:12px;font-weight:700;cursor:pointer;">+ Import .js / .wickobj</button>`;
-
-    const listBox = document.createElement("div");
-    listBox.style.cssText = "display:flex;flex-direction:column;gap:4px;max-height:130px;overflow-y:auto;";
-
-    drawer.appendChild(topRow);
-    drawer.appendChild(listBox);
-    drawer.appendChild(fileInput);
-
-    const renderList = () => {
-      const plugins = loadPlugins();
-      listBox.innerHTML = plugins.length ? "" : `<div style="color:#888;font-size:11.5px;padding:2px 0;">No plugins imported yet.</div>`;
-      plugins.forEach((pl, idx) => {
-        const row = document.createElement("div");
-        row.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:#2f2f2f;padding:4px 6px;border-radius:3px;";
-        row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:130px;" title="${pl.name}">${pl.name}</span>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <input type="checkbox" ${pl.enabled !== false ? "checked" : ""} title="Auto-run on startup" style="cursor:pointer;"/>
-            <button type="button" title="Run now" style="background:#1e90ff;color:#fff;border:none;border-radius:2px;padding:1px 5px;font-size:11px;cursor:pointer;">Run</button>
-            <button type="button" title="Remove" style="background:#d9534f;color:#fff;border:none;border-radius:2px;padding:1px 5px;font-size:11px;cursor:pointer;">×</button>
-          </div>`;
-        const [chk, runBtn, delBtn] = row.querySelectorAll("input, button");
-        chk.onchange = () => {
-          const all = loadPlugins();
-          all[idx].enabled = chk.checked;
-          savePlugins(all);
-        };
-        runBtn.onclick = () => runPluginCode(pl.name, pl.code);
-        delBtn.onclick = () => {
-          const all = loadPlugins();
-          all.splice(idx, 1);
-          savePlugins(all);
-          renderList();
-        };
-        listBox.appendChild(row);
-      });
-    };
-
-    topRow.querySelector("#clp-pl-import").onclick = () => fileInput.click();
-
+    let onPluginImported = null;
     fileInput.onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -1003,38 +956,123 @@ window.project = window.wickEditor && window.wickEditor.project;
         if (existingIdx >= 0) plugins[existingIdx] = entry;
         else plugins.push(entry);
         savePlugins(plugins);
-        renderList();
         runPluginCode(file.name, extractedCode);
+        if (onPluginImported) onPluginImported();
       } catch (err) {
         alert("Failed to import plugin: " + err.message);
       }
     };
 
-    // Mount a "Plugins" toggle button right in the Asset Library header
-    const mountButton = () => {
-      const assetHeader = Array.from(document.querySelectorAll("*")).find(el =>
-        el.children.length === 0 && el.textContent && el.textContent.trim() === "Asset Library"
+    const mountBuiltinLibraryTab = () => {
+      // Find the "Clips" and "Sounds" tab buttons inside Builtin Library (Beta)
+      const allEls = Array.from(document.querySelectorAll("*"));
+      const clipsTab = allEls.find(el =>
+        el.children.length === 0 && el.textContent && el.textContent.trim() === "Clips" &&
+        el.parentElement && Array.from(el.parentElement.children).some(sib => sib.textContent && sib.textContent.trim() === "Sounds")
       );
-      if (!assetHeader || document.getElementById("clp-plugins-tab-btn")) return;
-      const bar = assetHeader.parentElement;
-      const btn = document.createElement("button");
-      btn.id = "clp-plugins-tab-btn";
-      btn.type = "button";
-      btn.textContent = "Plugins";
-      btn.style.cssText = "margin-left:6px;background:#3a3a3a;color:#fff;border:1px solid #555;border-radius:3px;padding:1px 6px;font-size:11.5px;font-weight:700;cursor:pointer;";
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const open = drawer.style.display === "none";
-        drawer.style.display = open ? "flex" : "none";
-        btn.style.background = open ? "#4caf50" : "#3a3a3a";
-        if (open) renderList();
+      if (!clipsTab || document.getElementById("clp-builtin-plugins-tab")) return;
+
+      const tabBar = clipsTab.parentElement;
+      const soundsTab = Array.from(tabBar.children).find(sib => sib.textContent && sib.textContent.trim() === "Sounds");
+      const gridContainer = tabBar.nextElementSibling;
+      if (!gridContainer) return;
+
+      // Clone tab styling from "Sounds" so "Plugins" matches natively
+      const pluginsTab = soundsTab.cloneNode(true);
+      pluginsTab.id = "clp-builtin-plugins-tab";
+      pluginsTab.textContent = "Plugins";
+      pluginsTab.style.cursor = "pointer";
+      pluginsTab.style.marginLeft = "18px";
+      tabBar.appendChild(pluginsTab);
+
+      // Build native-looking grid container for Plugins
+      const pluginsGrid = document.createElement("div");
+      pluginsGrid.id = "clp-builtin-plugins-grid";
+      pluginsGrid.style.cssText = "display:none;flex-direction:column;gap:12px;padding:8px 2px;max-height:310px;overflow-y:auto;color:#fff;";
+      gridContainer.parentElement.insertBefore(pluginsGrid, gridContainer.nextSibling);
+
+      const renderPluginsGrid = () => {
+        const plugins = loadPlugins();
+        pluginsGrid.innerHTML = "";
+
+        const headerBar = document.createElement("div");
+        headerBar.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:#262626;padding:8px 12px;border-radius:4px;";
+        headerBar.innerHTML = `<span style="font-size:13px;color:#ddd;">Import <b>.js</b> or <b>.wickobj</b> addons to auto-inject without pressing Play</span>
+          <button type="button" id="clp-builtin-import-btn" style="background:#f59e0b;color:#111;font-weight:700;border:none;border-radius:3px;padding:6px 12px;font-size:13px;cursor:pointer;">+ Import Plugin</button>`;
+        headerBar.querySelector("#clp-builtin-import-btn").onclick = () => fileInput.click();
+        pluginsGrid.appendChild(headerBar);
+
+        const cardsWrap = document.createElement("div");
+        cardsWrap.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:12px;";
+        pluginsGrid.appendChild(cardsWrap);
+
+        if (!plugins.length) {
+          const empty = document.createElement("div");
+          empty.style.cssText = "grid-column:1 / -1;text-align:center;color:#999;padding:28px 10px;font-size:13.5px;";
+          empty.textContent = 'No plugins installed yet. Click "+ Import Plugin" to load a .js or .wickobj file.';
+          cardsWrap.appendChild(empty);
+          return;
+        }
+
+        plugins.forEach((pl, idx) => {
+          const card = document.createElement("div");
+          card.style.cssText = "background:#2a2a2a;border-radius:4px;padding:10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;border:1px solid #3c3c3c;";
+          card.innerHTML = `
+            <div style="font-weight:700;font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${pl.name}">${pl.name}</div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#ccc;cursor:pointer;">
+              <input type="checkbox" ${pl.enabled !== false ? "checked" : ""} style="accent-color:#4caf50;cursor:pointer;"/>
+              Auto-inject on load
+            </label>
+            <div style="display:flex;gap:6px;">
+              <button type="button" class="clp-pl-run" style="flex:1;background:#f59e0b;color:#111;font-weight:700;border:none;border-radius:2px;padding:5px 0;font-size:12.5px;cursor:pointer;">Inject Now</button>
+              <button type="button" class="clp-pl-del" style="background:#d9534f;color:#fff;font-weight:700;border:none;border-radius:2px;padding:5px 8px;font-size:12.5px;cursor:pointer;">×</button>
+            </div>
+          `;
+          const chk = card.querySelector("input");
+          chk.onchange = () => {
+            const all = loadPlugins();
+            all[idx].enabled = chk.checked;
+            savePlugins(all);
+          };
+          card.querySelector(".clp-pl-run").onclick = () => runPluginCode(pl.name, pl.code);
+          card.querySelector(".clp-pl-del").onclick = () => {
+            const all = loadPlugins();
+            all.splice(idx, 1);
+            savePlugins(all);
+            renderPluginsGrid();
+          };
+          cardsWrap.appendChild(card);
+        });
       };
-      bar.appendChild(btn);
-      const panel = bar.parentElement;
-      if (panel) panel.insertBefore(drawer, bar.nextSibling);
+
+      onPluginImported = renderPluginsGrid;
+
+      const setPluginsActive = (active) => {
+        if (active) {
+          gridContainer.style.display = "none";
+          pluginsGrid.style.display = "flex";
+          pluginsTab.style.borderBottom = "2px solid #f59e0b";
+          pluginsTab.style.color = "#fff";
+          clipsTab.style.borderBottom = "none";
+          soundsTab.style.borderBottom = "none";
+          renderPluginsGrid();
+        } else {
+          pluginsGrid.style.display = "none";
+          gridContainer.style.display = "";
+          pluginsTab.style.borderBottom = "none";
+          pluginsTab.style.color = "";
+        }
+      };
+
+      pluginsTab.onclick = (e) => {
+        e.stopPropagation();
+        setPluginsActive(true);
+      };
+      clipsTab.addEventListener("click", () => setPluginsActive(false));
+      soundsTab.addEventListener("click", () => setPluginsActive(false));
     };
 
-    setInterval(mountButton, 1000);
-    mountButton();
+    setInterval(mountBuiltinLibraryTab, 400);
+    mountBuiltinLibraryTab();
   };
   startPluginManager();
