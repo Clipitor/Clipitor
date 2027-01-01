@@ -327,7 +327,12 @@ window.project = window.wickEditor && window.wickEditor.project;
 
     const refreshInspectorBoxes = (force) => {
       const p = getProject();
-      if (!p || p.playing) return;
+      if (!p || p.playing) {
+      clipBox.classList.remove("is-visible");
+      layerBox.classList.remove("is-visible");
+      return;
+    }
+
 
       ensureInspectorBoxesMounted();
       const sel = getSelectedObjects();
