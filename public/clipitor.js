@@ -371,8 +371,6 @@ window.project = window.wickEditor && window.wickEditor.project;
       if (!clip) {
         clipBox.classList.remove("is-visible");
         
-        lastStateKey = "none";
-        lastClipUuid = "";
         return;
       }
 
