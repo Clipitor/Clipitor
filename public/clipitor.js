@@ -325,13 +325,14 @@ window.project = window.wickEditor && window.wickEditor.project;
       return;
     }
 
-    const refreshInspectorBoxes = (force) => {
+        const refreshInspectorBoxes = (force) => {
       const p = getProject();
       if (!p || p.playing) {
-      clipBox.classList.remove("is-visible");
-      layerBox.classList.remove("is-visible");
-      return;
-    }
+        clipBox.classList.remove("is-visible");
+        layerBox.classList.remove("is-visible");
+        return;
+      }
+
 
 
       ensureInspectorBoxesMounted();
