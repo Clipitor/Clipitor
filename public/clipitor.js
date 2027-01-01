@@ -893,7 +893,7 @@ window.project = window.wickEditor && window.wickEditor.project;
     applyClipMasks();
   }, 40);
 })();
-  // === CLIPITOR — PART 6: Builtin Library "Plugins" Tab (.js & .wickobj) ===
+  // === CLIPITOR — PART 6A: Plugin Storage & .wickobj / .js Extractor ===
   const startPluginManager = () => {
     const STORAGE_KEY = "clp_saved_plugins_v1";
     const loadPlugins = () => {
@@ -921,9 +921,57 @@ window.project = window.wickEditor && window.wickEditor.project;
 
     const fileInput = document.createElement("input");
     fileInput.type = "file";
-    fileInput.accept = ".js,.wickobj,.txt";
     fileInput.style.display = "none";
     document.body.appendChild(fileInput);
+
+    const extractWickobjFallback = async (file) => {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const ZipLib = window.JSZip || (window.Wick && window.Wick.JSZip);
+      if (ZipLib) {
+        const zip = await ZipLib.loadAsync(buf);
+        const jsonEntry = zip.file("wickobj.json") || Object.values(zip.files).find(f => f.name.endsWith(".json"));
+        if (jsonEntry) {
+          const data = JSON.parse(await jsonEntry.async("string"));
+          const scripts = (data.object && data.object.scripts) || data.scripts || [];
+          const joined = scripts.map(s => s.src || s.code || "").join("\n\n");
+          if (joined.trim()) return joined;
+        }
+      }
+      if (typeof DecompressionStream !== "undefined") {
+        let p = 0;
+        while (p + 30 < bytes.length) {
+          if (bytes[p] === 0x50 && bytes[p+1] === 0x4b && bytes[p+2] === 0x03 && bytes[p+3] === 0x04) {
+            const method = bytes[p+8] | (bytes[p+9] << 8);
+            const compSize = (bytes[p+18] | (bytes[p+19] << 8) | (bytes[p+20] << 16) | (bytes[p+21] << 24)) >>> 0;
+            const nameLen = bytes[p+26] | (bytes[p+27] << 8);
+            const extraLen = bytes[p+28] | (bytes[p+29] << 8);
+            const name = new TextDecoder().decode(bytes.slice(p + 30, p + 30 + nameLen));
+            const dataStart = p + 30 + nameLen + extraLen;
+            const compData = bytes.slice(dataStart, dataStart + compSize);
+            if (name.endsWith(".json")) {
+              let text = "";
+              if (method === 0) text = new TextDecoder().decode(compData);
+              else if (method === 8) {
+                const ds = new DecompressionStream("deflate-raw");
+                const writer = ds.writable.getWriter();
+                writer.write(compData);
+                writer.close();
+                text = await new Response(ds.readable).text();
+              }
+              if (text) {
+                const data = JSON.parse(text);
+                const scripts = (data.object && data.object.scripts) || data.scripts || [];
+                const joined = scripts.map(s => s.src || s.code || "").join("\n\n");
+                if (joined.trim()) return joined;
+              }
+            }
+            p = dataStart + compSize;
+          } else { p++; }
+        }
+      }
+      throw new Error("Could not read scripts from .wickobj file.");
+    };
 
     let onPluginImported = null;
     fileInput.onchange = async (e) => {
@@ -931,23 +979,10 @@ window.project = window.wickEditor && window.wickEditor.project;
       if (!file) return;
       fileInput.value = "";
       try {
-        let extractedCode = "";
-        if (file.name.toLowerCase().endsWith(".wickobj") && window.JSZip) {
-          const zip = await window.JSZip.loadAsync(file);
-          const jsonEntry = zip.file("wickobj.json") || Object.values(zip.files).find(f => f.name.endsWith(".json"));
-          if (!jsonEntry) throw new Error("No wickobj.json found inside .wickobj");
-          const data = JSON.parse(await jsonEntry.async("string"));
-          const scripts = (data.object && data.object.scripts) || data.scripts || [];
-          extractedCode = scripts.map(s => s.src || s.code || "").join("\n\n");
-          if (!extractedCode) {
-            const rawStr = JSON.stringify(data);
-            const match = rawStr.match(/"src"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-            if (match) extractedCode = JSON.parse('"' + match[1] + '"');
-          }
-        } else {
-          extractedCode = await file.text();
-        }
-        if (!extractedCode.trim()) throw new Error("No runnable script found in file.");
+        const extractedCode = file.name.toLowerCase().endsWith(".wickobj")
+          ? await extractWickobjFallback(file)
+          : await file.text();
+        if (!extractedCode || !extractedCode.trim()) throw new Error("No runnable script found in file.");
 
         const plugins = loadPlugins();
         const existingIdx = plugins.findIndex(p => p.name === file.name);
@@ -961,7 +996,7 @@ window.project = window.wickEditor && window.wickEditor.project;
         alert("Failed to import plugin: " + err.message);
       }
     };
-
+    // === CLIPITOR — PART 6B: Builtin Library "Plugins" Tab & Cards ===
     const mountBuiltinLibraryTab = () => {
       const allEls = Array.from(document.querySelectorAll("*"));
       const clipsTab = allEls.find(el =>
@@ -975,7 +1010,6 @@ window.project = window.wickEditor && window.wickEditor.project;
       const gridContainer = tabBar.nextElementSibling;
       if (!gridContainer) return;
 
-      // Match exact tab spacing & class from "Sounds"
       const pluginsTab = soundsTab.cloneNode(true);
       pluginsTab.id = "clp-builtin-plugins-tab";
       pluginsTab.textContent = "Plugins";
@@ -992,15 +1026,12 @@ window.project = window.wickEditor && window.wickEditor.project;
         const plugins = loadPlugins();
         pluginsGrid.innerHTML = "";
 
-        // Card 1: Native-style "+ Import Plugin" card matching Button / VCam cards
         const importCard = document.createElement("div");
         importCard.style.cssText = "display:flex;flex-direction:column;gap:5px;";
         importCard.innerHTML = `
           <div style="font-size:12.5px;color:#e5e5e5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Import Addon</div>
           <div style="width:100%;height:74px;background:#ffffff;border-radius:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#222;cursor:pointer;">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 5v14M5 12h14"/>
-            </svg>
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
             <span style="font-size:11px;font-weight:700;margin-top:2px;">.js / .wickobj</span>
           </div>
           <button type="button" style="width:100%;height:26px;background:#ff9900;color:#fff;font-weight:600;border:none;border-radius:2px;font-size:12.5px;cursor:pointer;">Import Plugin</button>
@@ -1009,19 +1040,16 @@ window.project = window.wickEditor && window.wickEditor.project;
         importCard.querySelector("button").onclick = () => fileInput.click();
         pluginsGrid.appendChild(importCard);
 
-        // Installed plugin cards matching the exact same layout
         plugins.forEach((pl, idx) => {
           const card = document.createElement("div");
           card.style.cssText = "display:flex;flex-direction:column;gap:5px;";
           card.innerHTML = `
             <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:#e5e5e5;">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px;" title="${pl.name}">${pl.name}</span>
-              <span class="clp-pl-del" title="Remove plugin" style="color:#ff6b6b;font-weight:700;cursor:pointer;padding:0 3px;">×</span>
+              <span class="clp-pl-del" style="color:#ff6b6b;font-weight:700;cursor:pointer;padding:0 3px;">×</span>
             </div>
-            <div style="width:100%;height:74px;background:#ffffff;border-radius:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#222;position:relative;">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>
-              </svg>
+            <div style="width:100%;height:74px;background:#ffffff;border-radius:2px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#222;">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#222" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#333;margin-top:4px;cursor:pointer;">
                 <input type="checkbox" ${pl.enabled !== false ? "checked" : ""} style="accent-color:#4caf50;margin:0;cursor:pointer;"/>
                 Auto-Load
@@ -1047,30 +1075,25 @@ window.project = window.wickEditor && window.wickEditor.project;
 
       onPluginImported = renderPluginsGrid;
 
-      const setPluginsActive = (active) => {
-        if (active) {
+      let pluginsActive = false;
+      const syncTabStyles = () => {
+        if (pluginsActive) {
           gridContainer.style.display = "none";
           pluginsGrid.style.display = "grid";
-          pluginsTab.className = clipsTab.className;
-          soundsTab.className = soundsTab.className.replace(/active|selected/gi, "").trim();
-          clipsTab.className = clipsTab.className.replace(/active|selected/gi, "").trim();
+          [clipsTab, soundsTab].forEach(t => { t.style.borderBottom = "2px solid transparent"; t.style.opacity = "0.75"; });
           pluginsTab.style.borderBottom = "2px solid #ff9900";
-          clipsTab.style.borderBottom = "none";
-          soundsTab.style.borderBottom = "none";
-          renderPluginsGrid();
+          pluginsTab.style.opacity = "1";
         } else {
           pluginsGrid.style.display = "none";
           gridContainer.style.display = "";
-          pluginsTab.style.borderBottom = "none";
+          pluginsTab.style.borderBottom = "2px solid transparent";
+          pluginsTab.style.opacity = "0.75";
+          [clipsTab, soundsTab].forEach(t => { t.style.borderBottom = ""; t.style.opacity = "1"; });
         }
       };
 
-      pluginsTab.onclick = (e) => {
-        e.stopPropagation();
-        setPluginsActive(true);
-      };
-      clipsTab.addEventListener("click", () => setPluginsActive(false));
-      soundsTab.addEventListener("click", () => setPluginsActive(false));
+      pluginsTab.addEventListener("click", (e) => { e.stopPropagation(); pluginsActive = true; syncTabStyles(); renderPluginsGrid(); }, true);
+      [clipsTab, soundsTab].forEach(t => t.addEventListener("click", () => { pluginsActive = false; syncTabStyles(); }, true));
     };
 
     setInterval(mountBuiltinLibraryTab, 400);
