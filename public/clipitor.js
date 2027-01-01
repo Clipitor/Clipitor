@@ -893,7 +893,7 @@ window.project = window.wickEditor && window.wickEditor.project;
     applyClipMasks();
   }, 40);
 })();
-    // === CLIPITOR — PART 6A: Plugin Storage & .wickobj / .js Extractor ===
+  // === CLIPITOR — PART 6A: Plugin Storage & .wickobj / .js Extractor ===
   const startPluginManager = () => {
     const STORAGE_KEY = "clp_saved_plugins_v1";
     const loadPlugins = () => {
@@ -903,11 +903,28 @@ window.project = window.wickEditor && window.wickEditor.project;
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
     };
 
+    const resolveProject = () => {
+      if (window.project) return window.project;
+      if (window.Wick && window.Wick.ObjectCache && window.Wick.ObjectCache.getAllObjects) {
+        const list = window.Wick.ObjectCache.getAllObjects().filter(o => o && o.classname === "Project");
+        if (list.length) return (window.project = list[list.length - 1]);
+      }
+      return null;
+    };
+
     const runPluginCode = (name, code) => {
       try {
-        const proj = getProject();
-        const mockClip = { project: proj, x: -99999, y: -99999, opacity: 0 };
-        (new Function(code)).call(mockClip);
+        const proj = resolveProject();
+        window.project = proj;
+        const mockClip = {
+          project: proj,
+          parent: proj && proj.activeFrame,
+          x: -99999,
+          y: -99999,
+          opacity: 0,
+          remove: () => {}
+        };
+        (new Function("project", code)).call(mockClip, proj);
         console.log("[Cliptor Plugin] Activated:", name);
       } catch (err) {
         console.error("[Cliptor Plugin] Error in " + name + ":", err);
@@ -1008,6 +1025,7 @@ window.project = window.wickEditor && window.wickEditor.project;
         alert("Failed to import plugin: " + err.message);
       }
     };
+
     // === CLIPITOR — PART 6B: Builtin Library "Plugins" Tab & Cards ===
     const mountBuiltinLibraryTab = () => {
       const allEls = Array.from(document.querySelectorAll("*"));
