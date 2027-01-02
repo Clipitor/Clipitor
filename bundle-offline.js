@@ -16,7 +16,8 @@ const mimeTypes = {
   ".woff2": "font/woff2",
   ".json": "application/json",
   ".html": "text/html",
-  ".js": "application/javascript"
+  ".js": "application/javascript",
+  ".wickobj": "application/octet-stream"
 };
 
 const assetMap = {};
@@ -78,6 +79,7 @@ const offlineRuntime = `<script>
 window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
 window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
 (function() {
+  // 1. Safe History & Storage Shims
   try {
     var origPush = history.pushState.bind(history);
     var origReplace = history.replaceState.bind(history);
@@ -126,6 +128,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return typeof url === "string" && (url.startsWith("file://") || (!url.startsWith("http://") && !url.startsWith("https://") && !url.startsWith("data:") && !url.startsWith("blob:")));
   }
 
+  // 2. Intercept XMLHttpRequest
   var origOpen = XMLHttpRequest.prototype.open;
   var origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function(method, url) {
@@ -158,6 +161,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return origSend.apply(this, arguments);
   };
 
+  // 3. Intercept fetch()
   var origFetch = window.fetch;
   window.fetch = function(input) {
     var url = typeof input === "string" ? input : (input && input.url);
@@ -173,6 +177,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return origFetch.apply(this, arguments);
   };
 
+  // 4. Intercept <img> src & Element.setAttribute
   var imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
   if (imgDesc && imgDesc.set) {
     Object.defineProperty(HTMLImageElement.prototype, "src", {
@@ -183,7 +188,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
       }
     });
   }
-   var origSetAttr = Element.prototype.setAttribute;
+  var origSetAttr = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function(name, val) {
     if (name === "src" || name === "href") {
       var dataUrl = lookupAsset(val);
@@ -192,26 +197,34 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return origSetAttr.call(this, name, val);
   };
 
-  // 5. Intercept inline CSS cursor: url("cursors/...")
-  var styleDesc = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, "cursor");
-  if (styleDesc && styleDesc.set) {
-    Object.defineProperty(CSSStyleDeclaration.prototype, "cursor", {
-      get: styleDesc.get,
-      set: function(val) {
-        if (typeof val === "string" && val.indexOf("url(") !== -1) {
-          val = val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
-            var dataUrl = lookupAsset(u);
-            return dataUrl ? 'url("' + dataUrl + '")' : m;
-          });
-        }
-        styleDesc.set.call(this, val);
-      }
-    });
+  // 5. Intercept inline CSS cursor: url("cursors/...") in Chrome & Safari
+  function rewriteCursorUrl(val) {
+    if (typeof val === "string" && val.indexOf("url(") !== -1) {
+      return val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
+        var dataUrl = lookupAsset(u);
+        return dataUrl ? 'url("' + dataUrl + '")' : m;
+      });
+    }
+    return val;
   }
+  var origSetProp = CSSStyleDeclaration.prototype.setProperty;
+  CSSStyleDeclaration.prototype.setProperty = function(prop, val, priority) {
+    if (prop === "cursor") val = rewriteCursorUrl(val);
+    return origSetProp.call(this, prop, val, priority);
+  };
+  [CSSStyleDeclaration.prototype, window.CSS2Properties && window.CSS2Properties.prototype].forEach(function(proto) {
+    if (!proto) return;
+    var desc = Object.getOwnPropertyDescriptor(proto, "cursor");
+    if (desc && desc.set) {
+      Object.defineProperty(proto, "cursor", {
+        get: desc.get,
+        set: function(val) { desc.set.call(this, rewriteCursorUrl(val)); }
+      });
+    }
+  });
 })();
 <\/script>`;
 
-  
 html = html.replace("<head>", () => "<head>" + offlineRuntime);
 html = html.replace(/<link[^>]+rel=["']manifest["'][^>]*>/gi, "");
 
@@ -231,22 +244,19 @@ html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href
 });
 
 const bodyScripts = [];
-html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, (match, src) => {
-  const cleanSrc = src.split("?")[0].replace(/^\.?\//, "");
+html = html.replace(/<script[^>]+src="'["'][^>]*></script>/gi, (match, src) => {
+  const cleanSrc = src.split("?")[0].replace(/^.?//, "");
   const filePath = path.join(buildDir, cleanSrc);
-  if (fs.existsSync(filePath)) {
-    const js = fs.readFileSync(filePath, "utf8").replace(/<\/script>/gi, "<\\/script>");
-    bodyScripts.push("<script>" + js + "</script>");
-    return "";
-  }
-  return match;
-});
-
-html = html.replace("</body>", () => bodyScripts.join("\n") + "\n</body>");
-
-if (assetMap["favicon.ico"]) {
-  html = html.replace(/href=["'][^"']*favicon\.(ico|png)["']/gi, () => `href="${assetMap["favicon.ico"]}"`);
+    if (fs.existsSync(filePath)) {
+    const js = fs.readFileSync(filePath, "utf8").replace(/</script>/gi, "<\/script>");
+  bodyScripts.push("" + js + "");
+  return "";
 }
-
+return match;
+});
+  html = html.replace("", () => bodyScripts.join("\n") + "\n");
+  if (assetMap["favicon.ico"]) {
+  html = html.replace(/href=["'][^"']*favicon.(ico|png)["']/gi, () => href="${assetMap["favicon.ico"]}");
+}
 fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
 console.log("Bundled Cliptor-Offline.html MB:", (fs.statSync(path.join(buildDir, "Cliptor-Offline.html")).size / (1024 * 1024)).toFixed(2));
