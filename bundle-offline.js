@@ -35,6 +35,8 @@ function walkDir(dir) {
   }
 }
 walkDir(path.join(buildDir, "static", "media"));
+walkDir(path.join(buildDir, "cursors"));
+walkDir(path.join(buildDir, "fonts"));
 if (fs.existsSync(path.join(buildDir, "favicon.ico"))) {
   assetMap["favicon.ico"] = "data:image/x-icon;base64," + fs.readFileSync(path.join(buildDir, "favicon.ico")).toString("base64");
 }
@@ -48,6 +50,22 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     history.pushState = function(s, t, u) { try { return origPush(s, t, u); } catch (e) {} };
     history.replaceState = function(s, t, u) { try { return origReplace(s, t, u); } catch (e) {} };
   } catch (e) {}
+
+  try {
+    var testKey = "__clp_test__";
+    window.localStorage.setItem(testKey, "1");
+    window.localStorage.removeItem(testKey);
+  } catch (e) {
+    var memStore = {};
+    var fakeStorage = {
+      getItem: function(k) { return Object.prototype.hasOwnProperty.call(memStore, k) ? memStore[k] : null; },
+      setItem: function(k, v) { memStore[k] = String(v); },
+      removeItem: function(k) { delete memStore[k]; },
+      clear: function() { memStore = {}; }
+    };
+    try { Object.defineProperty(window, "localStorage", { value: fakeStorage }); } catch (err) {}
+    try { Object.defineProperty(window, "sessionStorage", { value: fakeStorage }); } catch (err) {}
+  }
 
   function lookupAsset(url) {
     if (!url || typeof url !== "string" || url.startsWith("data:") || url.startsWith("blob:")) return null;
@@ -69,16 +87,26 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     return { mime: mime, bytes: arr, text: mime.indexOf("svg") !== -1 || mime.indexOf("json") !== -1 ? new TextDecoder().decode(arr) : null };
   }
 
+  function isLocalOrRelative(url) {
+    return typeof url === "string" && (url.startsWith("file://") || (!url.startsWith("http://") && !url.startsWith("https://") && !url.startsWith("data:") && !url.startsWith("blob:")));
+  }
+
   var origOpen = XMLHttpRequest.prototype.open;
   var origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function(method, url) {
+    this._offlineUrl = url;
     this._offlineDataUrl = lookupAsset(url);
     return origOpen.apply(this, arguments);
   };
   XMLHttpRequest.prototype.send = function() {
-    if (this._offlineDataUrl) {
-      var decoded = decodeDataUrl(this._offlineDataUrl);
+    if (this._offlineDataUrl || isLocalOrRelative(this._offlineUrl)) {
       var self = this;
+      var isJson = String(this._offlineUrl).split("?")[0].endsWith(".json");
+      var decoded = this._offlineDataUrl ? decodeDataUrl(this._offlineDataUrl) : {
+        mime: isJson ? "application/json" : "text/plain",
+        bytes: new Uint8Array(0),
+        text: isJson ? "{}" : ""
+      };
       setTimeout(function() {
         Object.defineProperty(self, "readyState", { value: 4 });
         Object.defineProperty(self, "status", { value: 200 });
@@ -102,6 +130,10 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     if (dataUrl) {
       var decoded = decodeDataUrl(dataUrl);
       return Promise.resolve(new Response(decoded.bytes, { status: 200, headers: { "Content-Type": decoded.mime } }));
+    }
+    if (isLocalOrRelative(url)) {
+      var isJson = url.split("?")[0].endsWith(".json");
+      return Promise.resolve(new Response(isJson ? "{}" : "", { status: 200, headers: { "Content-Type": isJson ? "application/json" : "text/plain" } }));
     }
     return origFetch.apply(this, arguments);
   };
@@ -164,7 +196,7 @@ if (fs.existsSync(clipitorPath)) {
   const clipitorCode = fs.readFileSync(clipitorPath, "utf8").replace(/<\/script>/gi, "<\\/script>");
   const safeClipitor = JSON.stringify(clipitorCode);
   html = html.replace(
-    /const code\s*=\s*await\s*\(await fetch\([^)]+\)\)\.text\(\);/,
+    /const code\s*=\s*await\s*\(await fetch\([^\n;]+\)\.text\(\);/,
     () => "const code = " + safeClipitor + ";"
   );
 }
