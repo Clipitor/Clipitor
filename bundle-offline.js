@@ -196,10 +196,28 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     }
     return origSetAttr.call(this, name, val);
   };
-     // 5. Intercept canvas.style.cursor = 'url("cursors/...")' directly on <canvas> & <body>
+    // 5. Resize cursor PNGs to 32x32 (Chrome ignores data: cursors > 32px) & intercept canvas.style.cursor
+  var resizedCursors = {};
+  Object.keys(window.__OFFLINE_ASSETS__).forEach(function(k) {
+    if (k.indexOf("cursors/") !== -1 && k.endsWith(".png")) {
+      var img = new Image();
+      img.onload = function() {
+        var c = document.createElement("canvas");
+        c.width = 32;
+        c.height = 32;
+        c.getContext("2d").drawImage(img, 0, 0, 32, 32);
+        resizedCursors[k] = c.toDataURL("image/png");
+      };
+      img.src = window.__OFFLINE_ASSETS__[k];
+    }
+  });
+
   function rewriteCursorUrl(val) {
     if (typeof val === "string" && val.indexOf("url(") !== -1) {
       return val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
+        var clean = decodeURIComponent(u.split("?")[0].split("#")[0]).replace(/^file:\/\/\/.*\//, "").replace(/^\.\//, "").replace(/^\//, "");
+        var hit = Object.keys(resizedCursors).find(function(k) { return clean.endsWith(k); });
+        if (hit) return 'url("' + resizedCursors[hit] + '")';
         var dataUrl = lookupAsset(u);
         return dataUrl ? 'url("' + dataUrl + '")' : m;
       });
