@@ -14,7 +14,6 @@ const mimeTypes = {
   ".ico": "image/x-icon",
   ".woff": "font/woff",
   ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
   ".json": "application/json",
   ".html": "text/html",
   ".js": "application/javascript"
@@ -39,7 +38,10 @@ function walkDir(dir) {
 
 walkDir(path.join(buildDir, "static", "media"));
 walkDir(path.join(buildDir, "cursors"));
-walkDir(path.join(buildDir, "fonts"));
+
+if (fs.existsSync(path.join(buildDir, "fonts", "fontList.json"))) {
+  assetMap["fonts/fontList.json"] = "data:application/json;base64," + fs.readFileSync(path.join(buildDir, "fonts", "fontList.json")).toString("base64");
+}
 
 ["player.html", "wickengine.js"].forEach(f => {
   const fp = path.join(buildDir, f);
@@ -52,10 +54,10 @@ walkDir(path.join(buildDir, "fonts"));
 const coreDir = path.join(buildDir, "coreAssets");
 if (fs.existsSync(coreDir)) {
   for (const entry of fs.readdirSync(coreDir)) {
-    if (entry.endsWith(".html") || entry.endsWith(".js") || entry.endsWith(".json")) {
+    if (entry.endsWith(".html") || entry.endsWith(".json")) {
       const fp = path.join(coreDir, entry);
       if (fs.statSync(fp).isFile()) {
-        const mime = entry.endsWith(".html") ? "text/html" : (entry.endsWith(".js") ? "application/javascript" : "application/json");
+        const mime = entry.endsWith(".html") ? "text/html" : "application/json";
         assetMap["coreAssets/" + entry] = `data:${mime};base64,` + fs.readFileSync(fp).toString("base64");
       }
     }
@@ -66,8 +68,14 @@ if (fs.existsSync(path.join(buildDir, "favicon.ico"))) {
   assetMap["favicon.ico"] = "data:image/x-icon;base64," + fs.readFileSync(path.join(buildDir, "favicon.ico")).toString("base64");
 }
 
+const clipitorPath = path.join(buildDir, "clipitor.js");
+const clipitorCode = fs.existsSync(clipitorPath)
+  ? fs.readFileSync(clipitorPath, "utf8").replace(/<\/script>/gi, "<\\/script>")
+  : "";
+
 const offlineRuntime = `<script>
 window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
+window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
 (function() {
   try {
     var origPush = history.pushState.bind(history);
@@ -94,7 +102,7 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
 
   function lookupAsset(url) {
     if (!url || typeof url !== "string" || url.startsWith("data:") || url.startsWith("blob:")) return null;
-    var clean = url.split("?")[0].split("#")[0].replace(/^file:\\/\\/\\/.*\\//, "").replace(/^\\.\\//, "").replace(/^\\//, "");
+    var clean = decodeURIComponent(url.split("?")[0].split("#")[0]).replace(/^file:\\/\\/\\/.*\\//, "").replace(/^\\.\\//, "").replace(/^\\//, "");
     if (window.__OFFLINE_ASSETS__[clean]) return window.__OFFLINE_ASSETS__[clean];
     var keys = Object.keys(window.__OFFLINE_ASSETS__);
     for (var i = 0; i < keys.length; i++) {
@@ -216,16 +224,6 @@ html = html.replace(/<script[^>]+src=["']([^"']+\.js)["'][^>]*><\/script>/gi, (m
 });
 
 html = html.replace("</body>", () => bodyScripts.join("\n") + "\n</body>");
-
-const clipitorPath = path.join(buildDir, "clipitor.js");
-if (fs.existsSync(clipitorPath)) {
-  const clipitorCode = fs.readFileSync(clipitorPath, "utf8").replace(/<\/script>/gi, "<\\/script>");
-  const safeClipitor = JSON.stringify(clipitorCode);
-  html = html.replace(
-    /const code\s*=\s*await\s*\(await fetch\([^\n;]+\)\.text\(\);/,
-    () => "const code = " + safeClipitor + ";"
-  );
-}
 
 if (assetMap["favicon.ico"]) {
   html = html.replace(/href=["'][^"']*favicon\.(ico|png)["']/gi, () => `href="${assetMap["favicon.ico"]}"`);
