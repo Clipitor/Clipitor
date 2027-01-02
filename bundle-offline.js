@@ -38,6 +38,7 @@ function walkDir(dir) {
 
 walkDir(path.join(buildDir, "static", "media"));
 walkDir(path.join(buildDir, "cursors"));
+walkDir(path.join(buildDir, "builtinlibrary"));
 
 if (fs.existsSync(path.join(buildDir, "fonts", "fontList.json"))) {
   assetMap["fonts/fontList.json"] = "data:application/json;base64," + fs.readFileSync(path.join(buildDir, "fonts", "fontList.json")).toString("base64");
