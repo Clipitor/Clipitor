@@ -196,7 +196,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     }
     return origSetAttr.call(this, name, val);
   };
-    // 5. Intercept el.style.cursor = 'url("cursors/...")' BEFORE browser fetches it
+     // 5. Intercept canvas.style.cursor = 'url("cursors/...")' directly on <canvas> & <body>
   function rewriteCursorUrl(val) {
     if (typeof val === "string" && val.indexOf("url(") !== -1) {
       return val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
@@ -207,23 +207,34 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return val;
   }
 
-  var styleGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "style").get;
-  Object.defineProperty(HTMLElement.prototype, "style", {
-    get: function() {
-      var rawStyle = styleGetter.call(this);
-      return new Proxy(rawStyle, {
-        get: function(target, prop) {
-          var v = target[prop];
-          return typeof v === "function" ? v.bind(target) : v;
-        },
-        set: function(target, prop, val) {
-          if (prop === "cursor" || prop === "cssText") val = rewriteCursorUrl(val);
-          target[prop] = val;
-          return true;
-        }
-      });
+  function wrapElementStyle(el) {
+    if (!el || el._clpStyleWrapped) return;
+    el._clpStyleWrapped = true;
+    var rawStyle = el.style;
+    var proxy = new Proxy(rawStyle, {
+      get: function(target, prop) {
+        var v = target[prop];
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+      set: function(target, prop, val) {
+        if (prop === "cursor" || prop === "cssText") val = rewriteCursorUrl(val);
+        target[prop] = val;
+        return true;
+      }
+    });
+    try {
+      Object.defineProperty(el, "style", { get: function() { return proxy; }, configurable: true });
+    } catch (e) {}
+  }
+
+  var origCreateEl = document.createElement.bind(document);
+  document.createElement = function(tag) {
+    var el = origCreateEl.apply(document, arguments);
+    if (typeof tag === "string" && (tag.toLowerCase() === "canvas" || tag.toLowerCase() === "div")) {
+      wrapElementStyle(el);
     }
-  });
+    return el;
+  };
 })();
 <\/script>`;
 
