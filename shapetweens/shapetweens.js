@@ -78,7 +78,7 @@ function createInterpolation(startPath, endPath) {
  * end: The time of the ending frame.
  * return: Adds interpolation frames between the start and end.
  */
-function shapeTween(layerIndex, start, end) {
+export function shapeTween(project, layerIndex, start, end, onDone) {
     // Retrieve the layer and frames we'll be working with.
     layer = project.activeTimeline.layers[layerIndex];
     startFrame = layer.getFrameAtPlayheadPosition(start)._children;
@@ -125,9 +125,9 @@ function shapeTween(layerIndex, start, end) {
         // Add the paths to the frames and the frames to the layer.
         var progress = (i - start) / (end - start);
 
-        var newFrame = new Wick.Frame({start: i})
+        var newFrame = new window.Wick.Frame({start: i})
         updates.forEach((update) => {
-            newFrame.addPath(new Wick.Path({path: update(progress)}));
+            newFrame.addPath(• new window.Wick.Path({path: update(progress)}));
         });
         
         layer.addFrame(newFrame)
