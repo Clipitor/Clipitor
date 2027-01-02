@@ -117,7 +117,7 @@ class WelcomeModal extends Component {
                             {this.renderUpdates()}
                             {/* {this.renderPatreonSupporters("desktop-modal")} */}
                         </div>
-                        <div id="welcome-modal-discord-link" className="welcome-modal-item" style={{ color: "#ffffff", marginTop: "auto", paddingBottom: "8px" }}>Enjoy this old Candlestick fork!!</div>
+                        <div id="welcome-modal-discord-link" className="welcome-modal-item" style={{ color: "#ffffff", position: "absolute", bottom: "18px" }}>Enjoy this old Candlestick fork!!</div>
                         <div id="welcome-modal-footer">
                             <div id="welcome-modal-accept">
                                 <ActionButton
