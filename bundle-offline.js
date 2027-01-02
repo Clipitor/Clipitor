@@ -244,19 +244,25 @@ html = html.replace(/<link[^>]+href=["']([^"']+\.css)["'][^>]*>/gi, (match, href
 });
 
 const bodyScripts = [];
-html = html.replace(/<script[^>]+src="'["'][^>]*></script>/gi, (match, src) => {
-  const cleanSrc = src.split("?")[0].replace(/^.?//, "");
+const scriptRegex = new RegExp('<script[^>]+src=["\']([^"\']+\\.js)["\'][^>]*><\\/script>', 'gi');
+const closeScriptRegex = new RegExp('<\\/script>', 'gi');
+
+html = html.replace(scriptRegex, (match, src) => {
+  const cleanSrc = src.split("?")[0].replace(/^\.?\//, "");
   const filePath = path.join(buildDir, cleanSrc);
-    if (fs.existsSync(filePath)) {
-    const js = fs.readFileSync(filePath, "utf8").replace(/</script>/gi, "<\/script>");
-  bodyScripts.push("" + js + "");
-  return "";
-}
-return match;
+  if (fs.existsSync(filePath)) {
+    const js = fs.readFileSync(filePath, "utf8").replace(closeScriptRegex, "<\\/script>");
+    bodyScripts.push("<" + "script>" + js + "<" + "/script>");
+    return "";
+  }
+  return match;
 });
-  html = html.replace("", () => bodyScripts.join("\n") + "\n");
-  if (assetMap["favicon.ico"]) {
-  html = html.replace(/href=["'][^"']*favicon.(ico|png)["']/gi, () => href="${assetMap["favicon.ico"]}");
+
+html = html.replace("<" + "/body>", () => bodyScripts.join("\n") + "\n<" + "/body>");
+
+if (assetMap["favicon.ico"]) {
+  html = html.replace(/href=["'][^"']*favicon\.(ico|png)["']/gi, () => `href="${assetMap["favicon.ico"]}"`);
 }
+
 fs.writeFileSync(path.join(buildDir, "Cliptor-Offline.html"), html);
 console.log("Bundled Cliptor-Offline.html MB:", (fs.statSync(path.join(buildDir, "Cliptor-Offline.html")).size / (1024 * 1024)).toFixed(2));
