@@ -15,7 +15,9 @@ const mimeTypes = {
   ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
-  ".json": "application/json"
+  ".json": "application/json",
+  ".html": "text/html",
+  ".js": "application/javascript"
 };
 
 const assetMap = {};
@@ -34,9 +36,32 @@ function walkDir(dir) {
     }
   }
 }
+
 walkDir(path.join(buildDir, "static", "media"));
 walkDir(path.join(buildDir, "cursors"));
 walkDir(path.join(buildDir, "fonts"));
+
+["player.html", "wickengine.js"].forEach(f => {
+  const fp = path.join(buildDir, f);
+  if (fs.existsSync(fp)) {
+    const mime = f.endsWith(".html") ? "text/html" : "application/javascript";
+    assetMap[f] = `data:${mime};base64,` + fs.readFileSync(fp).toString("base64");
+  }
+});
+
+const coreDir = path.join(buildDir, "coreAssets");
+if (fs.existsSync(coreDir)) {
+  for (const entry of fs.readdirSync(coreDir)) {
+    if (entry.endsWith(".html") || entry.endsWith(".js") || entry.endsWith(".json")) {
+      const fp = path.join(coreDir, entry);
+      if (fs.statSync(fp).isFile()) {
+        const mime = entry.endsWith(".html") ? "text/html" : (entry.endsWith(".js") ? "application/javascript" : "application/json");
+        assetMap["coreAssets/" + entry] = `data:${mime};base64,` + fs.readFileSync(fp).toString("base64");
+      }
+    }
+  }
+}
+
 if (fs.existsSync(path.join(buildDir, "favicon.ico"))) {
   assetMap["favicon.ico"] = "data:image/x-icon;base64," + fs.readFileSync(path.join(buildDir, "favicon.ico")).toString("base64");
 }
@@ -84,7 +109,8 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     var bin = atob(parts[1]);
     var arr = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return { mime: mime, bytes: arr, text: mime.indexOf("svg") !== -1 || mime.indexOf("json") !== -1 ? new TextDecoder().decode(arr) : null };
+    var isText = mime.indexOf("svg") !== -1 || mime.indexOf("json") !== -1 || mime.indexOf("html") !== -1 || mime.indexOf("javascript") !== -1 || mime.indexOf("text") !== -1;
+    return { mime: mime, bytes: arr, text: isText ? new TextDecoder().decode(arr) : null };
   }
 
   function isLocalOrRelative(url) {
