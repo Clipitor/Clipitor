@@ -134,7 +134,6 @@ class WelcomeModal extends Component {
                             </div>
                         </div>
                     </div>
-                </div>
             </Modal>
         )
     }
