@@ -177,7 +177,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return origFetch.apply(this, arguments);
   };
 
-// 4. Intercept <img> src & Element.setAttribute
+  // 4. Intercept <img> src & Element.setAttribute
   var imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
   if (imgDesc && imgDesc.set) {
     Object.defineProperty(HTMLImageElement.prototype, "src", {
@@ -196,28 +196,10 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     }
     return origSetAttr.call(this, name, val);
   };
-    // 5. Resize cursor PNGs to 32x32 (Chrome ignores data: cursors > 32px) & intercept canvas.style.cursor
-  var resizedCursors = {};
-  Object.keys(window.__OFFLINE_ASSETS__).forEach(function(k) {
-    if (k.indexOf("cursors/") !== -1 && k.endsWith(".png")) {
-      var img = new Image();
-      img.onload = function() {
-        var c = document.createElement("canvas");
-        c.width = 32;
-        c.height = 32;
-        c.getContext("2d").drawImage(img, 0, 0, 32, 32);
-        resizedCursors[k] = c.toDataURL("image/png");
-      };
-      img.src = window.__OFFLINE_ASSETS__[k];
-    }
-  });
-
+    // 5. Intercept el.style.cursor = 'url("cursors/...")' BEFORE browser fetches it
   function rewriteCursorUrl(val) {
     if (typeof val === "string" && val.indexOf("url(") !== -1) {
       return val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
-        var clean = decodeURIComponent(u.split("?")[0].split("#")[0]).replace(/^file:\/\/\/.*\//, "").replace(/^\.\//, "").replace(/^\//, "");
-        var hit = Object.keys(resizedCursors).find(function(k) { return clean.endsWith(k); });
-        if (hit) return 'url("' + resizedCursors[hit] + '")';
         var dataUrl = lookupAsset(u);
         return dataUrl ? 'url("' + dataUrl + '")' : m;
       });
@@ -225,34 +207,23 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return val;
   }
 
-  function wrapElementStyle(el) {
-    if (!el || el._clpStyleWrapped) return;
-    el._clpStyleWrapped = true;
-    var rawStyle = el.style;
-    var proxy = new Proxy(rawStyle, {
-      get: function(target, prop) {
-        var v = target[prop];
-        return typeof v === "function" ? v.bind(target) : v;
-      },
-      set: function(target, prop, val) {
-        if (prop === "cursor" || prop === "cssText") val = rewriteCursorUrl(val);
-        target[prop] = val;
-        return true;
-      }
-    });
-    try {
-      Object.defineProperty(el, "style", { get: function() { return proxy; }, configurable: true });
-    } catch (e) {}
-  }
-
-  var origCreateEl = document.createElement.bind(document);
-  document.createElement = function(tag) {
-    var el = origCreateEl.apply(document, arguments);
-    if (typeof tag === "string" && (tag.toLowerCase() === "canvas" || tag.toLowerCase() === "div")) {
-      wrapElementStyle(el);
+  var styleGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "style").get;
+  Object.defineProperty(HTMLElement.prototype, "style", {
+    get: function() {
+      var rawStyle = styleGetter.call(this);
+      return new Proxy(rawStyle, {
+        get: function(target, prop) {
+          var v = target[prop];
+          return typeof v === "function" ? v.bind(target) : v;
+        },
+        set: function(target, prop, val) {
+          if (prop === "cursor" || prop === "cssText") val = rewriteCursorUrl(val);
+          target[prop] = val;
+          return true;
+        }
+      });
     }
-    return el;
-  };
+  });
 })();
 <\/script>`;
 
