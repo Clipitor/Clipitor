@@ -1,105 +1,41 @@
-name: Deploy Custom Candlestick (Clipitor)
+name: Build and Deploy Clipitor
 
 on:
   push:
-    branches: [ Main ]
-  workflow_dispatch:
+    branches:
+      - Main
+      - Test
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Clipitor Branch
+      - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Checkout Matching 1.3.0+ Engine
-        uses: actions/checkout@v4
-        with:
-          repository: Candlestickers/Candlestick
-          ref: development
-          path: candlestick-engine
-
-      - name: Sync Matching Engine & Keep Camera Border
-        run: |
-          rm -rf engine/src
-          cp -r candlestick-engine/engine/src engine/src
-          node -e '
-            const fs = require("fs");
-            const file = "engine/src/view/View.Project.js";
-            let code = fs.readFileSync(file, "utf8");
-            const camBorderCode = `
-              if (window._clpCamBorderOn === undefined) {
-                window._clpCamBorderOn = localStorage.getItem("clp_cam_border") === "true";
-              }
-              const guiLayer = this.paper && this.paper.project && this.paper.project.layers.find(l => l && l.name === "wick_project_gui");
-              if (guiLayer) {
-                guiLayer.children.slice().forEach(ch => {
-                  if (ch && ch._clpIsCameraBorder) ch.remove();
-                });
-                if (window._clpCamBorderOn && !this.model.playing && !this.model._playing) {
-                  const w = Number(this.model.width) || 720;
-                  const h = Number(this.model.height) || 480;
-                  const rect = new this.paper.Path.Rectangle({
-                    from: new this.paper.Point(0, 0),
-                    to: new this.paper.Point(w, h),
-                    strokeColor: "#2636e1",
-                    strokeWidth: 4,
-                    strokeScaling: false,
-                    fillColor: null,
-                    locked: true,
-                    insert: false
-                  });
-                  rect._clpIsCameraBorder = true;
-                  if (this.model.focus && this.model.root && this.model.focus !== this.model.root && this.model.focus.view && this.model.focus.view.group) {
-                    try {
-                      rect.transform(this.model.focus.view.group.globalMatrix.inverted());
-                    } catch (e) {}
-                  }
-                  guiLayer.addChild(rect);
-                  rect.bringToFront();
-                }
-              }
-              this._updateCanvasContainerBGColor();
-            `;
-            code = code.replace("this._updateCanvasContainerBGColor();", camBorderCode);
-            fs.writeFileSync(file, code);
-          '
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: 18
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: npm install
 
-      - name: Build Engine and Web App
+      - name: Build production app
         env:
-          PUBLIC_URL: .
           CI: false
-          DISABLE_ESLINT_PLUGIN: true
-        run: |
-          npm run build-engine
-          npm run build
-          node bundle-offline.js
+        run: npm run build
 
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: './build'
+      - name: Bundle offline HTML
+        run: node bundle-offline.js
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
       - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./build
+          destination_dir: ${{ github.ref_name == 'Test' && 'Test' || '.' }}
+          keep_files: true
