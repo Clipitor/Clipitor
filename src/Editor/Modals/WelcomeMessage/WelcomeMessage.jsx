@@ -36,7 +36,7 @@ class WelcomeModal extends Component {
         super();
         this.forumPost = "https://url.candlestickers.app/updates";
         this.updates = [
-            "AutoSplit Frame Picker",
+            "Camera border",
             "Layer parenting",
             "Clip masking",
             // "PDF Import and Export",
@@ -112,12 +112,12 @@ class WelcomeModal extends Component {
                     </div>
                     <div id="welcome-message-container" className="modal-main-container">
                         <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Clipitor!</div>
-                        <div id="welcome-modal-subtitle" className="welcome-modal-item">Clipitor features:</div>
+                        <div id="welcome-modal-subtitle" className="welcome-modal-item">This fork features:</div>
                         <div id="welcome-modal-message" className="welcome-modal-item">
                             {this.renderUpdates()}
                             {/* {this.renderPatreonSupporters("desktop-modal")} */}
                         </div>
-                        <div id="welcome-modal-forum-link" className="welcome-modal-item">Please report all bugs on our <a className="welcome-modal-highlight" target="_blank" rel="noopener noreferrer" href="https://url.candlestickers.app/discord">Discord!</a></div>
+                        <div id="welcome-modal-discord-link" className="welcome-modal-item">Enjoy this old Candlestick fork!!</div>
                         <div id="welcome-modal-footer">
                             <div id="welcome-modal-accept">
                                 <ActionButton
