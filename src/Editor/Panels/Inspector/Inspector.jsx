@@ -38,6 +38,7 @@ import InspectorScriptWindow from './InspectorScriptWindow/InspectorScriptWindow
 import InspectorCheckbox from './InspectorRow/InspectorRowTypes/InspectorCheckbox';
 import InspectorFramePicker from "./InspectorFramePicker/InspectorFramePicker";
 import { Console, Hook, Unhook } from 'console-feed';
+import { shapeTween } from './shapetweens';
 
 // import { useEffect, useState } from 'react';
 
@@ -723,6 +724,7 @@ class Inspector extends Component {
    * Renders the inspector view for all properties of a frame.
    */
   renderFrame = () => {
+    
     return (
         <div className="inspector-content">
        
@@ -749,9 +751,46 @@ class Inspector extends Component {
   /**
    * Renders the inspector view for all properties of a multi-frame selection.
    */
-  renderMultiFrame = () => {
-    return ( <div className="inspector-content" /> );
+    renderMultiFrame = () => {
+    return (
+      <div className="inspector-content">
+        <button
+          type="button"
+          style={{
+            width: '100%',
+            height: '28px',
+            marginTop: '6px',
+            backgroundColor: '#7c4dff',
+            color: '#ffffff',
+            border: 'none',
+            borderRadius: '3px',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            cursor: 'pointer'
+          }}
+          onClick={() => {
+            const proj = this.props.project;
+            const tl = proj && (proj.activeTimeline || proj.timeline);
+            const selFrames = (proj && proj.selection && proj.selection.getSelectedObjects() || []).filter(o => o.classname === 'Frame');
+            if (!tl || selFrames.length < 2) {
+              alert('Select both the start frame and end frame before clicking Shape Tween!');
+              return;
+            }
+            selFrames.sort((a, b) => a.start - b.start);
+            const startFrame = selFrames[0];
+            const endFrame = selFrames[selFrames.length - 1];
+            const layerIndex = tl.layers.indexOf(startFrame.parentLayer || tl.activeLayer);
+            shapeTween(proj, layerIndex, startFrame.start, endFrame.start, () => {
+              if (this.props.projectDidChange) this.props.projectDidChange();
+            });
+          }}
+        >
+          Shape Tween
+        </button>
+      </div>
+    );
   }
+
 
   /**
    * Renders the inspector view for all properties of a multi-clip selection.
