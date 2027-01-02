@@ -177,7 +177,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     return origFetch.apply(this, arguments);
   };
 
-  // 4. Intercept <img> src & Element.setAttribute
+// 4. Intercept <img> src & Element.setAttribute
   var imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
   if (imgDesc && imgDesc.set) {
     Object.defineProperty(HTMLImageElement.prototype, "src", {
