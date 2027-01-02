@@ -196,8 +196,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     }
     return origSetAttr.call(this, name, val);
   };
-
-  // 5. Intercept inline CSS cursor: url("cursors/...") in Chrome & Safari
+  // 5. Intercept CSS cursor: url("cursors/...") in style attributes & <style> tags
   function rewriteCursorUrl(val) {
     if (typeof val === "string" && val.indexOf("url(") !== -1) {
       return val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
@@ -207,21 +206,39 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     }
     return val;
   }
+
+  var origSetAttr2 = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function(name, val) {
+    if (name === "style") val = rewriteCursorUrl(val);
+    return origSetAttr2.call(this, name, val);
+  };
+
   var origSetProp = CSSStyleDeclaration.prototype.setProperty;
   CSSStyleDeclaration.prototype.setProperty = function(prop, val, priority) {
     if (prop === "cursor") val = rewriteCursorUrl(val);
     return origSetProp.call(this, prop, val, priority);
   };
-  [CSSStyleDeclaration.prototype, window.CSS2Properties && window.CSS2Properties.prototype].forEach(function(proto) {
-    if (!proto) return;
-    var desc = Object.getOwnPropertyDescriptor(proto, "cursor");
-    if (desc && desc.set) {
-      Object.defineProperty(proto, "cursor", {
-        get: desc.get,
-        set: function(val) { desc.set.call(this, rewriteCursorUrl(val)); }
-      });
+
+  // Watch inline style mutations and runtime <style> tags for cursor: url(...)
+  var cursorObs = new MutationObserver(function(muts) {
+    for (var i = 0; i < muts.length; i++) {
+      var m = muts[i];
+      if (m.type === "attributes" && m.attributeName === "style") {
+        var cur = m.target.getAttribute("style");
+        if (cur && cur.indexOf("cursors/") !== -1) {
+          m.target.setAttribute("style", rewriteCursorUrl(cur));
+        }
+      } else if (m.type === "childList") {
+        for (var j = 0; j < m.addedNodes.length; j++) {
+          var n = m.addedNodes[j];
+          if (n.tagName === "STYLE" && n.textContent && n.textContent.indexOf("cursors/") !== -1) {
+            n.textContent = rewriteCursorUrl(n.textContent);
+          }
+        }
+      }
     }
   });
+  cursorObs.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
 })();
 <\/script>`;
 
