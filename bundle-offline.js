@@ -1,4 +1,3 @@
-
 const fs = require("fs");
 const path = require("path");
 
@@ -49,8 +48,9 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     history.pushState = function(s, t, u) { try { return origPush(s, t, u); } catch (e) {} };
     history.replaceState = function(s, t, u) { try { return origReplace(s, t, u); } catch (e) {} };
   } catch (e) {}
+
   function lookupAsset(url) {
-    if (!url || typeof url !== "string") return null;
+    if (!url || typeof url !== "string" || url.startsWith("data:") || url.startsWith("blob:")) return null;
     var clean = url.split("?")[0].split("#")[0].replace(/^file:\\/\\/\\/.*\\//, "").replace(/^\\.\\//, "").replace(/^\\//, "");
     if (window.__OFFLINE_ASSETS__[clean]) return window.__OFFLINE_ASSETS__[clean];
     var keys = Object.keys(window.__OFFLINE_ASSETS__);
@@ -59,12 +59,70 @@ window.__OFFLINE_ASSETS__ = ${JSON.stringify(assetMap)};
     }
     return null;
   }
+
+  function decodeDataUrl(dataUrl) {
+    var parts = dataUrl.split(",");
+    var mime = (parts[0].match(/:(.*?);/) || [])[1] || "application/octet-stream";
+    var bin = atob(parts[1]);
+    var arr = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return { mime: mime, bytes: arr, text: mime.indexOf("svg") !== -1 || mime.indexOf("json") !== -1 ? new TextDecoder().decode(arr) : null };
+  }
+
+  var origOpen = XMLHttpRequest.prototype.open;
+  var origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function(method, url) {
+    this._offlineDataUrl = lookupAsset(url);
+    return origOpen.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function() {
+    if (this._offlineDataUrl) {
+      var decoded = decodeDataUrl(this._offlineDataUrl);
+      var self = this;
+      setTimeout(function() {
+        Object.defineProperty(self, "readyState", { value: 4 });
+        Object.defineProperty(self, "status", { value: 200 });
+        Object.defineProperty(self, "statusText", { value: "OK" });
+        Object.defineProperty(self, "responseText", { value: decoded.text || "" });
+        Object.defineProperty(self, "response", { value: self.responseType === "arraybuffer" ? decoded.bytes.buffer : (decoded.text || decoded.bytes.buffer) });
+        if (self.onreadystatechange) self.onreadystatechange();
+        if (self.onload) self.onload();
+        self.dispatchEvent(new Event("load"));
+        self.dispatchEvent(new Event("loadend"));
+      }, 0);
+      return;
+    }
+    return origSend.apply(this, arguments);
+  };
+
   var origFetch = window.fetch;
-  window.fetch = function(input, init) {
+  window.fetch = function(input) {
     var url = typeof input === "string" ? input : (input && input.url);
     var dataUrl = lookupAsset(url);
-    if (dataUrl) return origFetch(dataUrl);
+    if (dataUrl) {
+      var decoded = decodeDataUrl(dataUrl);
+      return Promise.resolve(new Response(decoded.bytes, { status: 200, headers: { "Content-Type": decoded.mime } }));
+    }
     return origFetch.apply(this, arguments);
+  };
+
+  var imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  if (imgDesc && imgDesc.set) {
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      get: imgDesc.get,
+      set: function(val) {
+        var dataUrl = lookupAsset(val);
+        imgDesc.set.call(this, dataUrl || val);
+      }
+    });
+  }
+  var origSetAttr = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function(name, val) {
+    if (name === "src" || name === "href") {
+      var dataUrl = lookupAsset(val);
+      if (dataUrl) val = dataUrl;
+    }
+    return origSetAttr.call(this, name, val);
   };
 })();
 <\/script>`;
