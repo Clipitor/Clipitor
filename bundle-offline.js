@@ -183,7 +183,7 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
       }
     });
   }
-  var origSetAttr = Element.prototype.setAttribute;
+   var origSetAttr = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function(name, val) {
     if (name === "src" || name === "href") {
       var dataUrl = lookupAsset(val);
@@ -191,9 +191,27 @@ window.__CLIPITOR_CODE__ = ${JSON.stringify(clipitorCode)};
     }
     return origSetAttr.call(this, name, val);
   };
+
+  // 5. Intercept inline CSS cursor: url("cursors/...")
+  var styleDesc = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, "cursor");
+  if (styleDesc && styleDesc.set) {
+    Object.defineProperty(CSSStyleDeclaration.prototype, "cursor", {
+      get: styleDesc.get,
+      set: function(val) {
+        if (typeof val === "string" && val.indexOf("url(") !== -1) {
+          val = val.replace(/url\(["']?([^"')]+)["']?\)/gi, function(m, u) {
+            var dataUrl = lookupAsset(u);
+            return dataUrl ? 'url("' + dataUrl + '")' : m;
+          });
+        }
+        styleDesc.set.call(this, val);
+      }
+    });
+  }
 })();
 <\/script>`;
 
+  
 html = html.replace("<head>", () => "<head>" + offlineRuntime);
 html = html.replace(/<link[^>]+rel=["']manifest["'][^>]*>/gi, "");
 
