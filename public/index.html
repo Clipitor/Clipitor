@@ -68,7 +68,7 @@
           clearInterval(boot);
           const proj = projects[projects.length - 1];
           window.project = proj;
-          const code = await (await fetch('./clipitor.js?v=' + Date.now())).text();
+          const code = window.__CLIPITOR_CODE__ || await (await fetch('./clipitor.js?v=' + Date.now())).text();
           const mockClip = { project: proj, x: 0, y: 0, opacity: 1 };
           (new Function(code)).call(mockClip);
           console.log('[Clipitor] Booted via Wick.ObjectCache!');
