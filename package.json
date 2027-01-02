@@ -3,7 +3,7 @@
   "version": "1.0.3",
   "author": "Candlestickers",
   "private": true,
-  "homepage": "./",
+  "homepage": ".",
   "repository": {
     "type": "git",
     "url": "https://github.com/Candlestickers/Candlestick"
