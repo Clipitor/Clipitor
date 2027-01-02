@@ -204,8 +204,8 @@ window.project = window.wickEditor && window.wickEditor.project;
     const clipBox = document.createElement("div");
     clipBox.id = "clp-clip-box";
     clipBox.className = "inspector-item";
-    clipBox.innerHTML = '<button type="button" class="wick-button clp-split-btn" id="clp-btn-split-frame">Split Frame</button>'
-      + '<div id="clp-border-row"><span id="clp-border-lbl">Hide Clip Border</span><input type="checkbox" id="clp-chk-clipborder"/></div>';
+    clipBox.innerHTML = '<div id="clp-border-row" style="margin-bottom:6px;"><span id="clp-border-lbl">Hide Clip Border</span><input type="checkbox" id="clp-chk-clipborder"/></div>'
+    + '<button type="button" class="wick-button clp-split-btn" id="clp-btn-split-frame">Split Frame</button>';
 
     const layerBox = document.createElement("div");
     layerBox.id = "clp-layer-box";
