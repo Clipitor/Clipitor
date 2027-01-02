@@ -36,7 +36,7 @@ class WelcomeModal extends Component {
         super();
         this.forumPost = "https://url.candlestickers.app/updates";
         this.updates = [
-            "Camera border",
+            "Shape tween",
             "Layer parenting",
             "Clip masking",
             // "PDF Import and Export",
@@ -110,19 +110,14 @@ class WelcomeModal extends Component {
                     <div id="welcome-image-container" className="welcome-modal-main-container">
                         <img id="welcome-image" alt="Night sky with mountains, clouds, a moon and stars" src={coolField} />
                     </div>
-                        <div id="welcome-modal-message-container" className="modal-main-container" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                            <div>
-                              <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Clipitor!</div>
-                              <div id="welcome-modal-subtitle" className="welcome-modal-item">This fork features:</div>
-                              <div id="welcome-modal-message" className="welcome-modal-item">
-                                {this.renderUpdates()}
-                                {/* {this.renderPatreonSupporters("desktop-modal")} */}
-                              </div>
-                            </div>
-                            <div id="welcome-modal-discord-link" className="welcome-modal-item" style={{ color: "#cccccc", fontSize: "13px", paddingBottom: "8px" }}>
-                              Enjoy this old Candlestick fork!!
-                            </div>
-                          </div>
+                    <div id="welcome-message-container" className="modal-main-container">
+                        <div id="welcome-modal-title" className="welcome-modal-item">Welcome To Clipitor!</div>
+                        <div id="welcome-modal-subtitle" className="welcome-modal-item">Clipitor features:</div>
+                        <div id="welcome-modal-message" className="welcome-modal-item">
+                            {this.renderUpdates()}
+                            {/* {this.renderPatreonSupporters("desktop-modal")} */}
+                        </div>
+                        <div id="welcome-modal-forum-link" className="welcome-modal-item">Enjoy this Candlestick fork!!</div>
                         <div id="welcome-modal-footer">
                             <div id="welcome-modal-accept">
                                 <ActionButton
@@ -134,6 +129,7 @@ class WelcomeModal extends Component {
                             </div>
                         </div>
                     </div>
+                </div>
             </Modal>
         )
     }
